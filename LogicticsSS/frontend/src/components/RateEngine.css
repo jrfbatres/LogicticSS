@@ -1,0 +1,282 @@
+.rate-engine-dashboard {
+  padding: 2rem;
+  background-color: #f4f6f9;
+  min-height: 100vh;
+  font-family: 'Inter', sans-serif;
+}
+
+.re-header {
+  margin-bottom: 2rem;
+}
+
+.re-header h1 {
+  font-size: 2rem;
+  color: #1a237e;
+  margin: 0 0 0.5rem 0;
+}
+
+.re-header p {
+  color: #616161;
+  margin: 0;
+}
+
+.re-search-form {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+  align-items: flex-end;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 200px;
+}
+
+.form-group label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #424242;
+}
+
+.form-group input {
+  padding: 0.75rem;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.form-group input:focus {
+  border-color: #2962ff;
+}
+
+.form-actions {
+  display: flex;
+  align-items: flex-end;
+}
+
+.btn-search {
+  background-color: #2962ff;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 0.8rem 2rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.btn-search:hover {
+  background-color: #1565c0;
+}
+
+.btn-search:disabled {
+  background-color: #90caf9;
+  cursor: not-allowed;
+}
+
+.re-error {
+  background-color: #ffebee;
+  color: #c62828;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 2rem;
+}
+
+.re-empty {
+  text-align: center;
+  color: #9e9e9e;
+  padding: 3rem;
+  background: white;
+  border-radius: 12px;
+  border: 1px dashed #e0e0e0;
+}
+
+.rate-cards-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  gap: 1.5rem;
+}
+
+/* Rate Card */
+.rate-card {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.rc-header {
+  padding: 1.5rem;
+  border-bottom: 1px solid #eeeeee;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #fafafa;
+}
+
+.rc-carrier h3 {
+  margin: 0;
+  font-size: 1.4rem;
+  color: #212121;
+}
+
+.rc-badge {
+  display: inline-block;
+  margin-top: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  background-color: #e8eaf6;
+  color: #3f51b5;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+.rc-price {
+  text-align: right;
+}
+
+.rc-price h2 {
+  margin: 0;
+  font-size: 1.6rem;
+  color: #2e7d32;
+}
+
+.rc-price small {
+  color: #757575;
+  font-size: 0.75rem;
+}
+
+.rc-body {
+  padding: 1.5rem;
+  flex: 1;
+}
+
+.rc-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+  background-color: #f5f5f5;
+  padding: 1rem;
+  border-radius: 8px;
+}
+
+.rc-point small {
+  display: block;
+  font-size: 0.7rem;
+  color: #9e9e9e;
+  margin-bottom: 0.2rem;
+}
+
+.rc-point p {
+  margin: 0;
+  font-weight: 600;
+  color: #212121;
+}
+
+.rc-arrow {
+  color: #bdbdbd;
+  font-size: 1.5rem;
+}
+
+.rc-details {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.rc-detail-item small {
+  display: block;
+  font-size: 0.7rem;
+  color: #9e9e9e;
+  margin-bottom: 0.2rem;
+}
+
+.rc-detail-item p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #424242;
+  font-weight: 500;
+}
+
+.rc-footer {
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #eeeeee;
+}
+
+.btn-breakdown {
+  width: 100%;
+  padding: 0.8rem;
+  background-color: transparent;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  color: #424242;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-breakdown:hover {
+  background-color: #f5f5f5;
+  border-color: #bdbdbd;
+}
+
+/* Rate Breakdown */
+.rate-breakdown {
+  background-color: #fafafa;
+  padding: 1.5rem;
+  border-top: 1px solid #eeeeee;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.rate-breakdown h4 {
+  margin: 0 0 1rem 0;
+  color: #212121;
+}
+
+.rb-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 2rem;
+  font-size: 0.85rem;
+}
+
+.rb-table th, .rb-table td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.rb-table th {
+  background-color: #eeeeee;
+  color: #616161;
+  font-weight: 600;
+}
+
+.amount-converted {
+  display: flex;
+  flex-direction: column;
+}
+
+.converted-usd {
+  font-weight: 600;
+  color: #2e7d32;
+}
+
+.original-currency {
+  font-size: 0.75rem;
+  color: #9e9e9e;
+}

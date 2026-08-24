@@ -1,0 +1,75 @@
+openapi: 3.0.0
+info:
+  title: Reporting API
+  version: 1.0.0
+  description: API interna genérica para consultar estadísticas y consumo de APIs de navieras.
+paths:
+  /api/v1/reporting/usage:
+    get:
+      summary: Obtener reporte de uso de API
+      description: Retorna estadísticas de consumo normalizadas a partir de los datos proporcionados por las navieras.
+      parameters:
+        - in: query
+          name: carrier
+          schema:
+            type: string
+          required: true
+          description: Código de la naviera (ej. MSC).
+        - in: query
+          name: period
+          schema:
+            type: string
+            enum: [TODAY, YESTERDAY, CURRENT_WEEK, LAST_WEEK, CURRENT_MONTH, LAST_MONTH]
+          required: false
+          description: Periodo predefinido para consultar. Mutuamente excluyente con startDate y endDate.
+        - in: query
+          name: startDate
+          schema:
+            type: string
+            format: date
+          required: false
+          description: Fecha de inicio (YYYY-MM-DD). Requerido si se usa endDate.
+        - in: query
+          name: endDate
+          schema:
+            type: string
+            format: date
+          required: false
+          description: Fecha de fin (YYYY-MM-DD). Requerido si se usa startDate.
+      responses:
+        '200':
+          description: Éxito
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  carrier:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        apiName:
+                          type: string
+                        clientId:
+                          type: string
+                        caller:
+                          type: string
+                        totalRequests:
+                          type: integer
+                        successfulRequests:
+                          type: integer
+                        successPercentage:
+                          type: number
+                        failedRequests:
+                          type: integer
+                        errorPercentage:
+                          type: number
+        '400':
+          description: Bad Request (Parámetros inválidos)
+        '501':
+          description: Not Implemented (Naviera no soportada)
+        '502':
+          description: External API Error (Fallo en la comunicación con la naviera)

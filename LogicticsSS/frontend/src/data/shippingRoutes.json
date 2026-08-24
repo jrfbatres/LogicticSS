@@ -1,0 +1,1392 @@
+{
+  "navieras": [
+    {
+      "nombre": "Maersk",
+      "color": "#4285F4",
+      "rutas": [
+        {
+          "id_ruta": "RUT-A-MSK-MAIN",
+          "descripcion": "Servicio AC2 (Mainliner)",
+          "color": "#4285F4",
+          "waypoints": [
+            {
+              "nodo": "Oakland (San Francisco), US",
+              "coordinates": [
+                -122.2711,
+                37.8044
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -122.5,
+                36
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Long Beach, US",
+              "coordinates": [
+                -118.2164,
+                33.7541
+              ],
+              "tipo": "Parada_Intermedia"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -120,
+                28
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -116,
+                22
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Lázaro Cárdenas, MX",
+              "coordinates": [
+                -102.1746,
+                17.9234
+              ],
+              "tipo": "Parada_Intermedia"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -102.5,
+                14
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Quetzal, GT",
+              "coordinates": [
+                -90.7937,
+                13.927
+              ],
+              "tipo": "Parada_Intermedia"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -92.5,
+                11
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Corinto, NI",
+              "coordinates": [
+                -87.1667,
+                12.4833
+              ],
+              "tipo": "Parada_Intermedia"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -88.5,
+                8.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -83.5,
+                5.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Balboa, PA",
+              "coordinates": [
+                -79.5667,
+                8.95
+              ],
+              "tipo": "Trasbordo",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "RUT-A-MSK-FEEDER",
+          "descripcion": "Servicio WCCA (Feeder)",
+          "color": "#00E676",
+          "waypoints": [
+            {
+              "nodo": "Balboa, PA (Hub)",
+              "coordinates": [
+                -80,
+                8.2
+              ],
+              "tipo": "Trasbordo",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -82.5,
+                6.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -87,
+                9
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto de Acajutla, SV",
+              "coordinates": [
+                -89.8333,
+                13.5833
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "MSC",
+      "color": "#F4B400",
+      "rutas": [
+        {
+          "id_ruta": "RUT-B-MSC",
+          "descripcion": "Servicio ANDES",
+          "color": "#F4B400",
+          "waypoints": [
+            {
+              "nodo": "Long Beach, US",
+              "coordinates": [
+                -118.2164,
+                33.7541
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -120,
+                28
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -116,
+                22
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -106,
+                15
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -98,
+                12
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Quetzal, GT",
+              "coordinates": [
+                -90.7937,
+                13.927
+              ],
+              "tipo": "Trasbordo_Intermodal"
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        },
+        {
+          "descripcion": "US East Coast – Central America Service",
+          "waypoints": [
+            {
+              "nodo": "New York / Newark",
+              "coordinates": [
+                -74.1724,
+                40.7357
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación At. Norte",
+              "coordinates": [
+                -73.5,
+                38
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Savannah",
+              "coordinates": [
+                -81.0912,
+                32.0809
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Florida",
+              "coordinates": [
+                -79.5,
+                28
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Navegación Estrecho FL",
+              "coordinates": [
+                -80.5,
+                24
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Navegación Caribe",
+              "coordinates": [
+                -85,
+                20
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Pto. Santo Tomás de Castilla",
+              "coordinates": [
+                -88.6167,
+                15.6833
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Puerto Cortés",
+              "coordinates": [
+                -87.9333,
+                15.8333
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Maersk (Costa Este)",
+      "color": "#1A237E",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-USEC-SLV-001-LEG1",
+          "descripcion": "Servicio TA6 (Newark -> Caucedo)",
+          "color": "#1A237E",
+          "waypoints": [
+            {
+              "nodo": "Newark, US",
+              "coordinates": [
+                -74.006,
+                40.7128
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -73.5,
+                38
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -75,
+                32
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -74,
+                24
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Caucedo, RD",
+              "coordinates": [
+                -69.6266,
+                18.4217
+              ],
+              "tipo": "Hub_Trasbordo",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-USEC-SLV-001-LEG2",
+          "descripcion": "Servicio C4EX (Caucedo -> Santo Tomás)",
+          "color": "#00BCD4",
+          "waypoints": [
+            {
+              "nodo": "Caucedo, RD",
+              "coordinates": [
+                -69.6266,
+                18.4217
+              ],
+              "tipo": "Hub_Trasbordo",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -75,
+                16
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -83,
+                16.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-USEC-SLV-001-LEG3",
+          "descripcion": "Inland Haulage (Santo Tomás -> San Salvador)",
+          "color": "#FF5722",
+          "waypoints": [
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "MSC (Costa Este)",
+      "color": "#FF9800",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-USEC-SLV-002-LEG1",
+          "descripcion": "Servicio SAX (Savannah -> Freeport)",
+          "color": "#FF9800",
+          "waypoints": [
+            {
+              "nodo": "Savannah, US",
+              "coordinates": [
+                -81.0912,
+                32.0809
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -79,
+                29
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Freeport, BS",
+              "coordinates": [
+                -78.7,
+                26.5333
+              ],
+              "tipo": "Hub_Trasbordo",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-USEC-SLV-002-LEG2",
+          "descripcion": "Bahamas Express (Freeport -> Pto Barrios)",
+          "color": "#FFC107",
+          "waypoints": [
+            {
+              "nodo": "Freeport, BS",
+              "coordinates": [
+                -78.7,
+                26.5333
+              ],
+              "tipo": "Hub_Trasbordo",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -80,
+                24.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -82,
+                24
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -85.5,
+                21.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -87.5,
+                17.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Barrios, GT",
+              "coordinates": [
+                -88.5944,
+                15.7278
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-USEC-SLV-002-LEG3",
+          "descripcion": "Inland Haulage (Pto Barrios -> San Salvador)",
+          "color": "#FF5722",
+          "waypoints": [
+            {
+              "nodo": "Puerto Barrios, GT",
+              "coordinates": [
+                -88.5944,
+                15.7278
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Maersk (Golfo)",
+      "color": "#3949AB",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-GULF-SLV-001-LEG1",
+          "descripcion": "Servicio GOEX (New Orleans -> Santo Tomás)",
+          "color": "#3949AB",
+          "waypoints": [
+            {
+              "nodo": "New Orleans, US",
+              "coordinates": [
+                -90.0715,
+                29.9511
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -89,
+                26
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -86.5,
+                22
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -87.5,
+                17.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-GULF-SLV-001-LEG2",
+          "descripcion": "Inland Haulage (Santo Tomás -> San Salvador)",
+          "color": "#FF5722",
+          "waypoints": [
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "MSC (Golfo)",
+      "color": "#FBC02D",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-GULF-SLV-002-LEG1",
+          "descripcion": "CA Gulf Service (Houston -> Pto Barrios)",
+          "color": "#FBC02D",
+          "waypoints": [
+            {
+              "nodo": "Houston, US",
+              "coordinates": [
+                -95.3698,
+                29.7604
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -92,
+                25
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -88,
+                21
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -88,
+                18
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Barrios, GT",
+              "coordinates": [
+                -88.5944,
+                15.7278
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-GULF-SLV-002-LEG2",
+          "descripcion": "Inland Haulage (Pto Barrios -> San Salvador)",
+          "color": "#FF5722",
+          "waypoints": [
+            {
+              "nodo": "Puerto Barrios, GT",
+              "coordinates": [
+                -88.5944,
+                15.7278
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Maersk/Sealand (Cabotaje USA)",
+      "color": "#00BCD4",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-USEC-COAST-001-LEG1",
+          "descripcion": "Servicio SAE (Rotación Costera: NY -> Phila -> Miami -> Santo Tomás)",
+          "color": "#00BCD4",
+          "waypoints": [
+            {
+              "nodo": "New York/NJ, US",
+              "coordinates": [
+                -74.006,
+                40.7128
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Philadelphia, US",
+              "coordinates": [
+                -75.1652,
+                39.9526
+              ],
+              "tipo": "Parada_Intermedia_USA",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -74.5,
+                34
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -79,
+                30
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Miami, US",
+              "coordinates": [
+                -80.1918,
+                25.7617
+              ],
+              "tipo": "Ultimo_Origen_USA",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -84,
+                23.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -86,
+                20
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-USEC-COAST-001-LEG2",
+          "descripcion": "Inland Haulage (Santo Tomás -> San Salvador)",
+          "color": "#FF5722",
+          "waypoints": [
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "MSC (Cabotaje USA)",
+      "color": "#E91E63",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-USEC-COAST-002-LEG1",
+          "descripcion": "US-Central America (Rotación Costera: NY -> Phila -> Miami -> Pto Barrios)",
+          "color": "#E91E63",
+          "waypoints": [
+            {
+              "nodo": "New York/NJ, US",
+              "coordinates": [
+                -74.006,
+                40.7128
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Philadelphia, US",
+              "coordinates": [
+                -75.1652,
+                39.9526
+              ],
+              "tipo": "Parada_Intermedia_USA",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -73.5,
+                33.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -78,
+                29.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Miami, US",
+              "coordinates": [
+                -80.1918,
+                25.7617
+              ],
+              "tipo": "Ultimo_Origen_USA",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -83.5,
+                23
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Punto_Navegacion",
+              "coordinates": [
+                -85.5,
+                19.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Barrios, GT",
+              "coordinates": [
+                -88.5944,
+                15.7278
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "id_ruta": "ROUTE-USEC-COAST-002-LEG2",
+          "descripcion": "Inland Haulage (Pto Barrios -> San Salvador)",
+          "color": "#FF5722",
+          "waypoints": [
+            {
+              "nodo": "Puerto Barrios, GT",
+              "coordinates": [
+                -88.5944,
+                15.7278
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Seaboard Marine (Cabotaje USA)",
+      "color": "#8E44AD",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-SEABOARD-001",
+          "descripcion": "Miami to Central America",
+          "color": "#8E44AD",
+          "waypoints": [
+            {
+              "nodo": "Miami, US",
+              "coordinates": [
+                -80.1918,
+                25.7617
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Navegación",
+              "coordinates": [
+                -84,
+                23.5
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Santo Tomás de Castilla, GT",
+              "coordinates": [
+                -88.6146,
+                15.6888
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        },
+        {
+          "descripcion": "North Atlantic to Central America",
+          "waypoints": [
+            {
+              "nodo": "Brooklyn",
+              "coordinates": [
+                -73.9442,
+                40.6782
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Newark",
+              "coordinates": [
+                -74.1724,
+                40.7357
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación",
+              "coordinates": [
+                -73.5,
+                39.5
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Philadelphia (Gloucester)",
+              "coordinates": [
+                -75.1274,
+                39.8912
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación At. Norte",
+              "coordinates": [
+                -74,
+                37
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Navegación Florida",
+              "coordinates": [
+                -79,
+                27
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Navegación Caribe",
+              "coordinates": [
+                -84,
+                20
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Pto. Santo Tomás de Castilla",
+              "coordinates": [
+                -88.6167,
+                15.6833
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Puerto Cortés",
+              "coordinates": [
+                -87.9333,
+                15.8333
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "CMA CGM",
+      "color": "#E74C3C",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-CMA-001",
+          "descripcion": "Azteca Service (Pacífico)",
+          "color": "#E74C3C",
+          "waypoints": [
+            {
+              "nodo": "Los Angeles, US",
+              "coordinates": [
+                -118.2437,
+                34.0522
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Navegación",
+              "coordinates": [
+                -116,
+                22
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Lázaro Cárdenas, MX",
+              "coordinates": [
+                -102.1746,
+                17.9234
+              ],
+              "tipo": "Parada_Intermedia"
+            },
+            {
+              "nodo": "Puerto Quetzal, GT",
+              "coordinates": [
+                -90.7937,
+                13.927
+              ],
+              "tipo": "Parada_Intermedia"
+            },
+            {
+              "nodo": "Acajutla, SV",
+              "coordinates": [
+                -89.8333,
+                13.5833
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Hapag-Lloyd (Costa Este)",
+      "color": "#F39C12",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-HAPAG-001",
+          "descripcion": "Med-Central America",
+          "color": "#F39C12",
+          "waypoints": [
+            {
+              "nodo": "Caucedo, RD",
+              "coordinates": [
+                -69.6266,
+                18.4217
+              ],
+              "tipo": "Hub_Trasbordo",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Navegación",
+              "coordinates": [
+                -75,
+                16
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Cortés, HN",
+              "coordinates": [
+                -87.951,
+                15.8458
+              ],
+              "tipo": "Descarga_Intermodal",
+              "isTransshipment": true
+            },
+            {
+              "nodo": "San Salvador, SV",
+              "coordinates": [
+                -89.2181,
+                13.6929
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        },
+        {
+          "descripcion": "GCS (Gulf Caribbean Service)",
+          "waypoints": [
+            {
+              "nodo": "Houston",
+              "coordinates": [
+                -95.1278,
+                29.7423
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Golfo",
+              "coordinates": [
+                -94,
+                27
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Altamira",
+              "coordinates": [
+                -97.9,
+                22.4167
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Costa MX",
+              "coordinates": [
+                -96.5,
+                20.5
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Veracruz",
+              "coordinates": [
+                -96.1333,
+                19.2
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Golfo Sur",
+              "coordinates": [
+                -93,
+                21
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Navegación Canal Yucatán",
+              "coordinates": [
+                -86,
+                22
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Puerto Cortés",
+              "coordinates": [
+                -87.9333,
+                15.8333
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Caribe Central",
+              "coordinates": [
+                -80,
+                15
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Cartagena",
+              "coordinates": [
+                -75.5144,
+                10.3997
+              ],
+              "isPort": true,
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Navegación Caribe Oriental",
+              "coordinates": [
+                -73,
+                14
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Caucedo",
+              "coordinates": [
+                -69.63,
+                18.4239
+              ],
+              "isPort": true,
+              "isTransshipment": true
+            }
+          ]
+        },
+        {
+          "descripcion": "WCSA Feeder / Pacific Loop",
+          "waypoints": [
+            {
+              "nodo": "Long Beach",
+              "coordinates": [
+                -118.2166,
+                33.7542
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Baja California",
+              "coordinates": [
+                -115,
+                25
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Manzanillo",
+              "coordinates": [
+                -104.2833,
+                19.0667
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            },
+            {
+              "nodo": "Navegación Pacífico CA",
+              "coordinates": [
+                -95,
+                10
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Navegación Pacífico SA",
+              "coordinates": [
+                -82,
+                0
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Callao",
+              "coordinates": [
+                -77.15,
+                -12.05
+              ],
+              "isPort": true,
+              "isTransshipment": true
+            },
+            {
+              "nodo": "Navegación Costa Peru",
+              "coordinates": [
+                -75,
+                -16
+              ],
+              "isPort": false
+            },
+            {
+              "nodo": "Iquique",
+              "coordinates": [
+                -70.15,
+                -20.2167
+              ],
+              "isPort": true,
+              "isTransshipment": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "ONE",
+      "color": "#D35400",
+      "rutas": [
+        {
+          "id_ruta": "ROUTE-ONE-001",
+          "descripcion": "ALX Service (Pacífico)",
+          "color": "#D35400",
+          "waypoints": [
+            {
+              "nodo": "Oakland, US",
+              "coordinates": [
+                -122.2711,
+                37.8044
+              ],
+              "tipo": "Origen"
+            },
+            {
+              "nodo": "Navegación",
+              "coordinates": [
+                -118,
+                28
+              ],
+              "tipo": "Navegacion",
+              "isPort": false
+            },
+            {
+              "nodo": "Acajutla, SV",
+              "coordinates": [
+                -89.8333,
+                13.5833
+              ],
+              "tipo": "Destino_Final"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

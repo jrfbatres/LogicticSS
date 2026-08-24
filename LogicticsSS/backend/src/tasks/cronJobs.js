@@ -1,0 +1,19 @@
+const cron = require('node-cron');
+const SyncOrchestrator = require('../services/sync/SyncOrchestrator');
+
+const initCronJobs = () => {
+  // '0 2 * * *' = 2:00 AM todos los días
+  const schedule = process.env.SYNC_CRON_SCHEDULE || '0 2 * * *';
+  
+  cron.schedule(schedule, async () => {
+    console.log('[CRON] Iniciando tarea programada: SyncOrchestrator');
+    await SyncOrchestrator.runSync('ALL', 'ALL');
+  }, {
+    scheduled: true,
+    timezone: 'America/El_Salvador'
+  });
+
+  console.log(`[CRON] Jobs inicializados. Schedule: ${schedule} (America/El_Salvador)`);
+};
+
+module.exports = { initCronJobs };

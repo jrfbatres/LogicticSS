@@ -1,0 +1,43 @@
+const express = require('express');
+const cors = require('cors');
+
+const legacyRoutes = require('./routes/legacy');
+const bookingRoutes = require('./routes/bookings');
+
+const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+// Legacy routes (mounted at /api)
+app.use('/api', legacyRoutes);
+
+// New Booking API routes
+app.use('/api/v1/bookings', bookingRoutes);
+
+// New Tracking API routes
+const trackingRoutes = require('./routes/tracking');
+app.use('/api/v1/tracking', trackingRoutes);
+// Alias for specific MSC endpoints requested by frontend
+app.use('/api/msc', trackingRoutes);
+
+// New Rates API routes
+const ratesRoutes = require('./routes/rates');
+app.use('/api/v1/rates', ratesRoutes);
+
+// New Referential API routes
+const referentialRoutes = require('./routes/referential');
+app.use('/api/v1/referential', referentialRoutes);
+
+// SSL Catalogs API routes
+const sslCatalogsRoutes = require('./routes/sslCatalogsRoutes');
+app.use('/api/v1/catalogs', sslCatalogsRoutes);
+
+// Reporting API routes
+const reportingRoutes = require('./routes/reportingRoutes');
+app.use('/api/v1/reporting', reportingRoutes);
+// Admin API routes
+const adminRoutes = require('./routes/adminRoutes');
+app.use('/api/v1/admin', adminRoutes);
+
+module.exports = app;
