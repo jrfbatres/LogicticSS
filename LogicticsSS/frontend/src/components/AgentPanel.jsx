@@ -159,8 +159,8 @@ export default function AgentPanel({ onViewRoute, onUserLocationFound, onHubsUpd
      setMessages(prev => [...prev, { 
        role: 'agent', 
        type: 'vehicle_type_selection',
-       text: '¡Excelente elección! Para poder darte las rutas exactas, necesito validar tu vehículo. ¿Qué tipo de vehículo deseas enviar? ¿Es un Auto (Menaje) o un Camión?',
-       options: ['Auto (Menaje)', 'Camión']
+       text: '¡Excelente elección! Para poder darte las rutas exactas, necesito validar tu vehículo. ¿Qué tipo de vehículo deseas enviar?',
+       options: ['Auto (Menaje)', 'Camión', 'Motocicleta', 'ATV/UTV']
      }]);
      setChatState('VEHICLE_TYPE');
   };
@@ -239,7 +239,7 @@ export default function AgentPanel({ onViewRoute, onUserLocationFound, onHubsUpd
            role: 'agent', 
            type: 'vehicle_type_selection',
            text: '¿Qué tipo de vehículo adicional deseas enviar?',
-           options: ['Auto (Menaje)', 'Camión']
+           options: ['Auto (Menaje)', 'Camión', 'Motocicleta', 'ATV/UTV']
         }]);
         setChatState('VEHICLE_TYPE');
      } else {
@@ -266,20 +266,20 @@ export default function AgentPanel({ onViewRoute, onUserLocationFound, onHubsUpd
     const age = effectiveYear - v.year;
     let success = false;
     
-    if (v.type === 'Auto (Menaje)') {
+    if (v.type === 'Auto (Menaje)' || v.type === 'Motocicleta' || v.type === 'ATV/UTV') {
       if (age > 8) {
-        let msg = `❌ RECHAZADO: El auto tiene ${age} años de antigüedad calculada al momento de ingreso a aduanas. El límite para Autos (Menaje) es de 8 años.`;
+        let msg = `❌ RECHAZADO: El vehículo tiene ${age} años de antigüedad calculada al momento de ingreso a aduanas. El límite para Autos, Motos y ATV es de 8 años.`;
         if (currentMonth >= 8) {
            msg += `\n(Nota: Como estamos en Septiembre o posterior, se considera que ingresará en aduanas en ${effectiveYear}, por lo que se cuenta un año más de antigüedad).`;
         }
         setMessages(prev => [...prev, { role: 'agent', type: 'error_msg', text: msg }]);
       } else {
-        setMessages(prev => [...prev, { role: 'agent', type: 'success_msg', text: `✅ ¡PROCEDE! El Auto ${v.makeModel} del ${v.year} cumple con el límite de antigüedad (${age} años calculados) y el estado de título es limpio.` }]);
+        setMessages(prev => [...prev, { role: 'agent', type: 'success_msg', text: `✅ ¡PROCEDE! El vehículo ${v.makeModel} del ${v.year} cumple con el límite de antigüedad (${age} años calculados) y el estado de título es limpio.` }]);
         success = true;
       }
     } else if (v.type === 'Camión') {
-      if (age > 12) {
-        let msg = `❌ RECHAZADO: El camión tiene ${age} años de antigüedad calculada al momento de ingreso. El límite para Camiones es de 12 años.`;
+      if (age > 15) {
+        let msg = `❌ RECHAZADO: El camión tiene ${age} años de antigüedad calculada al momento de ingreso. El límite para Camiones es de 15 años.`;
         if (currentMonth >= 8) {
            msg += `\n(Nota: Como estamos en Septiembre o posterior, se considera que ingresará en aduanas en ${effectiveYear}, por lo que se cuenta un año más de antigüedad).`;
         }

@@ -71,7 +71,7 @@ class SyncOrchestrator {
   }
 
   static _buildTaskList(carrier, catalog) {
-    const allCarriers = ['MSC']; // Solo MSC por ahora
+    const allCarriers = ['MSC', 'MAERSK']; 
     const allCatalogs = ['VESSELS']; // Solo VESSELS por ahora
 
     const carriers = carrier === 'ALL' ? allCarriers : [carrier];

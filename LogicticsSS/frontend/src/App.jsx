@@ -4,7 +4,8 @@ import SidebarMenu from './components/SidebarMenu';
 import MapChart from './components/MapChart';
 import AgentPanel from './components/AgentPanel';
 import ContainerVisualizer from './components/ContainerVisualizer';
-import { Map, Code, Terminal, Sun, Moon } from 'lucide-react';
+import ApiTester from './components/ApiTester';
+import { Map, Code, Terminal, Sun, Moon, Activity } from 'lucide-react';
 
 function App() {
   const [externalSelection, setExternalSelection] = useState(null);
@@ -32,6 +33,9 @@ function App() {
           <div className={`tab ${activeTab === 'regional' ? 'active' : ''}`} onClick={() => setActiveTab('regional')}>
             <Map size={16} /> Regional View
           </div>
+          <div className={`tab ${activeTab === 'api-tester' ? 'active' : ''}`} onClick={() => setActiveTab('api-tester')}>
+            <Activity size={16} /> API Tester
+          </div>
           <div className="tab">
             <Code size={16} /> main.js
           </div>
@@ -53,6 +57,8 @@ function App() {
             isFilterPanelOpen={isFilterPanelOpen}
             setIsFilterPanelOpen={setIsFilterPanelOpen}
           />
+        ) : activeTab === 'api-tester' ? (
+          <ApiTester />
         ) : null}
       </div>
 

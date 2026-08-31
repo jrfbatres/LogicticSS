@@ -1,10 +1,10 @@
-const ReferentialService = require('../services/ReferentialService');
+const ReferentialAggregatorService = require('../services/ReferentialAggregatorService');
 
 class ReferentialController {
   
   static async getEquipmentActivityCodes(req, res) {
     try {
-      const result = await ReferentialService.getEquipmentActivityCodes();
+      const result = await ReferentialAggregatorService.getEquipmentActivityCodes();
       return ReferentialController._handleResponse(res, result);
     } catch (error) {
       console.error('[ReferentialController] getEquipmentActivityCodes Error:', error);
@@ -14,7 +14,7 @@ class ReferentialController {
 
   static async getVessels(req, res) {
     try {
-      const result = await ReferentialService.getVessels(req.query);
+      const result = await ReferentialAggregatorService.getVessels(req.query);
       return ReferentialController._handleResponse(res, result);
     } catch (error) {
       console.error('[ReferentialController] getVessels Error:', error);
@@ -28,7 +28,7 @@ class ReferentialController {
       // Also check unLocationCode just in case the client used camelCase
       const code = UNLocationCode || req.query.unLocationCode;
       
-      const result = await ReferentialService.getUNLocationCodes(code);
+      const result = await ReferentialAggregatorService.getUNLocationCodes(code);
       return ReferentialController._handleResponse(res, result);
     } catch (error) {
       console.error('[ReferentialController] getUNLocationCodes Error:', error);
@@ -39,7 +39,7 @@ class ReferentialController {
   static async getHarmonizedSystemCodes(req, res) {
     try {
       const { harmonizedSystemCode } = req.query;
-      const result = await ReferentialService.getHarmonizedSystemCodes(harmonizedSystemCode);
+      const result = await ReferentialAggregatorService.getHarmonizedSystemCodes(harmonizedSystemCode);
       return ReferentialController._handleResponse(res, result);
     } catch (error) {
       console.error('[ReferentialController] getHarmonizedSystemCodes Error:', error);
@@ -50,7 +50,7 @@ class ReferentialController {
   static async getClosestPorts(req, res) {
     try {
       const { lat, lng, carrierId, limit } = req.query;
-      const result = await ReferentialService.getClosestPorts(
+      const result = await ReferentialAggregatorService.getClosestPorts(
         parseFloat(lat), 
         parseFloat(lng), 
         carrierId ? parseInt(carrierId, 10) : null,

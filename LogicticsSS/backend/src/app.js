@@ -40,4 +40,12 @@ app.use('/api/v1/reporting', reportingRoutes);
 const adminRoutes = require('./routes/adminRoutes');
 app.use('/api/v1/admin', adminRoutes);
 
+// Schedule API routes
+const scheduleRoutes = require('./routes/scheduleRoutes');
+app.use('/api/v1/schedules', scheduleRoutes);
+
+// Dynamic API Engine Routes
+const dynamicApiRoutes = require('./routes/dynamicApiRoutes');
+app.use('/api/v1/dynamic/test', dynamicApiRoutes);
+
 module.exports = app;

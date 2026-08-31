@@ -2,92 +2,38 @@ import React, { useState, useEffect } from 'react';
 import { MapPin, Loader2, CheckCircle2, Building, Map, Car, Plus, Trash2, Box, Ship, ChevronDown, ChevronRight, Anchor } from 'lucide-react';
 import RateCard from './RateCard';
 
-// Catálogo amplio de modelos del mercado USA (aprox 2018 a la fecha)
-// Medidas estimadas en metros: { l: largo, a: alto }
-const VEHICLE_CATALOG = {
-  // === TRUCKS / PICKUPS ===
-  'tacoma': { l: 5.39, a: 1.79 },
-  'f-150': { l: 5.89, a: 1.96 },
-  'f150': { l: 5.89, a: 1.96 },
-  'f-250': { l: 6.35, a: 2.07 },
-  'f250': { l: 6.35, a: 2.07 },
-  'silverado': { l: 5.89, a: 1.92 },
-  'silverado 2500': { l: 6.35, a: 2.03 },
-  'ram 1500': { l: 5.91, a: 1.97 },
-  'ram 2500': { l: 6.05, a: 1.98 },
-  'tundra': { l: 5.93, a: 1.98 },
-  'ranger': { l: 5.35, a: 1.81 },
-  'colorado': { l: 5.40, a: 1.79 },
-  'canyon': { l: 5.40, a: 1.79 },
-  'maverick': { l: 5.07, a: 1.74 },
-  'santa cruz': { l: 4.97, a: 1.69 },
-  'sierra': { l: 5.89, a: 1.92 },
-
-  // === SUVs / CROSSOVERS ===
-  'hrv': { l: 4.33, a: 1.61 },
-  'hr-v': { l: 4.33, a: 1.61 },
-  'rav4': { l: 4.60, a: 1.68 },
-  'cr-v': { l: 4.69, a: 1.68 },
-  'crv': { l: 4.69, a: 1.68 },
-  'rogue': { l: 4.65, a: 1.68 },
-  'equinox': { l: 4.65, a: 1.66 },
-  'explorer': { l: 5.05, a: 1.78 },
-  'grand cherokee': { l: 4.91, a: 1.80 },
-  'highlander': { l: 4.95, a: 1.73 },
-  'wrangler': { l: 4.78, a: 1.87 },
-  'cx-5': { l: 4.55, a: 1.68 },
-  'cx5': { l: 4.55, a: 1.68 },
-  'tucson': { l: 4.63, a: 1.67 },
-  'forester': { l: 4.64, a: 1.73 },
-  'escape': { l: 4.58, a: 1.68 },
-  'crosstrek': { l: 4.48, a: 1.61 },
-  'outback': { l: 4.86, a: 1.68 },
-  'edge': { l: 4.78, a: 1.73 },
-  'pilot': { l: 5.08, a: 1.80 },
-  'traverse': { l: 5.23, a: 1.80 },
-  '4runner': { l: 4.83, a: 1.82 },
-  'tahoe': { l: 5.35, a: 1.92 },
-  'suburban': { l: 5.73, a: 1.92 },
-  'yukon': { l: 5.33, a: 1.92 },
-  'expedition': { l: 5.33, a: 1.94 },
-  'armada': { l: 5.30, a: 1.92 },
-  'x5': { l: 4.92, a: 1.74 },
-  'x3': { l: 4.71, a: 1.68 },
-  'q5': { l: 4.68, a: 1.66 },
-  'q7': { l: 5.06, a: 1.74 },
-  'gle': { l: 4.92, a: 1.79 },
-  'glc': { l: 4.71, a: 1.64 },
-
-  // === SEDANS / CARS ===
-  'camry': { l: 4.88, a: 1.44 },
-  'corolla': { l: 4.63, a: 1.43 },
-  'civic': { l: 4.65, a: 1.41 },
-  'accord': { l: 4.97, a: 1.45 },
-  'altima': { l: 4.90, a: 1.44 },
-  'elantra': { l: 4.65, a: 1.41 },
-  'sentra': { l: 4.64, a: 1.45 },
-  'sonata': { l: 4.90, a: 1.44 },
-  'malibu': { l: 4.93, a: 1.46 },
-  'jetta': { l: 4.74, a: 1.46 },
-  'forte': { l: 4.64, a: 1.43 },
-  'k5': { l: 4.90, a: 1.44 },
-  'charger': { l: 5.04, a: 1.47 },
-  'challenger': { l: 5.02, a: 1.46 },
-  'mustang': { l: 4.79, a: 1.38 },
-  'camaro': { l: 4.78, a: 1.35 },
-  'corvette': { l: 4.63, a: 1.23 },
-
-  // === VANS ===
-  'odyssey': { l: 5.21, a: 1.77 },
-  'oddyssey': { l: 5.21, a: 1.77 },
-  'sienna': { l: 5.17, a: 1.74 },
-  'pacifica': { l: 5.18, a: 1.78 },
-  'sprinter': { l: 5.93, a: 2.60 },
-  'transit': { l: 5.53, a: 2.10 },
-  'promaster': { l: 5.41, a: 2.25 }
-};
-
 const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
+  // === ESTADO DE REFERENCIA ===
+  const [vehicleMakes, setVehicleMakes] = useState([]);
+  const [fallbackDimensions, setFallbackDimensions] = useState({});
+
+  useEffect(() => {
+    // Fetch initial static data from backend
+    Promise.all([
+      fetch('http://localhost:5000/api/v1/catalogs/vehicles/makes').then(r => r.json()),
+      fetch('http://localhost:5000/api/v1/catalogs/vehicles/fallback-dimensions').then(r => r.json())
+    ])
+    .then(([makes, dimensions]) => {
+      if (Array.isArray(makes)) {
+        setVehicleMakes(makes);
+      }
+      if (dimensions && typeof dimensions === 'object') {
+        setFallbackDimensions(dimensions);
+      }
+    })
+    .catch(console.error);
+  }, []);
+
+  // Buscador del Plan B (ahora lee del estado bajado de BD)
+  const getFallbackDimensions = (make, model) => {
+    const searchStr = `${make || ''} ${model || ''}`.toLowerCase();
+    for (const [key, dims] of Object.entries(fallbackDimensions)) {
+      if (searchStr.includes(key)) {
+        return dims;
+      }
+    }
+    return null;
+  };
   // === ESTADO DE UBICACIÓN ===
   const [zipCode, setZipCode] = useState('');
   const [city, setCity] = useState('');
@@ -109,15 +55,68 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
   const [ratesError, setRatesError] = useState(null);
   const [selectedRateIndex, setSelectedRateIndex] = useState(null);
 
-  // Función para adivinar medidas
-  const guessDimensions = (make, model) => {
-    const searchStr = `${make || ''} ${model || ''}`.toLowerCase();
-    for (const [key, dims] of Object.entries(VEHICLE_CATALOG)) {
-      if (searchStr.includes(key)) {
-        return dims;
-      }
+  // Las marcas y dimensiones se cargan ahora desde la DB en el useEffect
+
+  const searchVehicleDimensions = async (id, make, model, year) => {
+    if (!make || !model || !year) return;
+    
+    setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: true, notFound: false } : v));
+    
+    try {
+      const res = await fetch(`http://localhost:5000/api/v1/catalogs/vehicles/search?make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}&year=${year}`);
+      const data = await res.json();
+      
+      setVehicles(prev => prev.map(v => {
+        if (v.id === id) {
+          if (data.success && data.data) {
+            let largo = data.data.length_m;
+            let alto = data.data.height_m;
+            let finalTrim = data.data.trim || '';
+            let isFallback = false;
+
+            // PLAN B: Si CarAPI lo encontró pero no tiene medidas
+            if (!largo || !alto) {
+              const fallback = getFallbackDimensions(make, model);
+              if (fallback) {
+                largo = fallback.l;
+                alto = fallback.a;
+                finalTrim = 'Medidas estándar estimadas (Plan B)';
+                isFallback = true;
+              }
+            }
+
+            return {
+              ...v,
+              loadingAPI: false,
+              notFound: (!largo && !alto),
+              largo: largo || '',
+              alto: alto || '',
+              trim: finalTrim,
+              isFallback: isFallback
+            };
+          } else {
+            // PLAN B: Si CarAPI falló o no encontró el vehículo por completo
+            const fallback = getFallbackDimensions(make, model);
+            if (fallback) {
+              return {
+                ...v,
+                loadingAPI: false,
+                notFound: false,
+                largo: fallback.l,
+                alto: fallback.a,
+                trim: 'Medidas estándar estimadas (Plan B)',
+                isFallback: true
+              };
+            }
+            return { ...v, loadingAPI: false, notFound: true };
+          }
+        }
+        return v;
+      }));
+    } catch (e) {
+      console.error(e);
+      setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: false, notFound: true } : v));
     }
-    return null;
   };
 
   const handleAddVehicle = () => {
@@ -132,41 +131,94 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     setVehicles(prev => prev.filter(v => v.id !== id));
   };
 
-  const handleVehicleChange = (id, field, value) => {
-    const finalValue = (field === 'marca' || field === 'modelo') ? value.toUpperCase() : value;
+  const handleVehicleChange = async (id, field, value) => {
+    // Ya no forzamos toUpperCase para no romper el datalist nativo
+    const finalValue = value;
+    
     setVehicles(prev => prev.map(v => {
       if (v.id === id) {
-        const updated = { ...v, [field]: finalValue };
+        let updated = { ...v, [field]: finalValue };
         
-        // Si cambia el tipo a camión, borramos medidas porque se va en ro-ro
-        if (field === 'tipoBase' && finalValue === 'Camión') {
+        // Removida la limpieza destructiva de modelo y medidas en cada keystroke
+        if (field === 'marca' && finalValue === '') {
+          // Solo limpiamos si el usuario borra por completo la marca
+          updated.modelo = '';
           updated.largo = '';
           updated.alto = '';
-        }
-        
-        // Si cambia marca, modelo o año y es Vehículo, intentamos adivinar medidas
-        if ((field === 'marca' || field === 'modelo' || field === 'anio') && updated.tipoBase === 'Vehículo') {
-           const currentMarca = field === 'marca' ? finalValue : updated.marca;
-           const currentModelo = field === 'modelo' ? finalValue : updated.modelo;
-           
-           if (currentMarca || currentModelo) {
-             const guessed = guessDimensions(currentMarca, currentModelo);
-             if (guessed) {
-               updated.largo = guessed.l;
-               updated.alto = guessed.a;
-               updated.notFound = false;
-             } else if (currentMarca.length > 2 || currentModelo.length > 2) {
-               updated.notFound = true;
-             } else {
-               updated.notFound = false;
-             }
-           }
+          updated.trim = '';
+          updated.notFound = false;
+          updated.isFallback = false;
         }
         
         return updated;
       }
       return v;
     }));
+
+    // Lógica asíncrona después de actualizar el estado básico
+    if (field === 'marca' || field === 'anio') {
+      setVehicles(prev => {
+        const v = prev.find(veh => veh.id === id);
+        if (!v) return prev;
+        
+        const currentMarca = field === 'marca' ? finalValue : v.marca;
+        const currentAnio = field === 'anio' ? finalValue : v.anio;
+        
+        // Buscamos modelos si la marca tiene al menos 2 caracteres
+        const isValidMake = currentMarca.trim().length >= 2;
+        
+        if (isValidMake && currentAnio) {
+          let url = `https://vpic.nhtsa.dot.gov/api/vehicles/GetModelsForMakeYear/make/${currentMarca}/modelyear/${currentAnio}`;
+          
+          if (v.tipoBase === 'Motocicleta') {
+            url += '/vehicletype/motorcycle';
+          } else if (v.tipoBase === 'ATV/UTV') {
+            url += '/vehicletype/off%20road%20vehicle';
+          }
+          url += '?format=json';
+
+          fetch(url)
+            .then(res => res.json())
+            .then(data => {
+              if (data && data.Results) {
+                const models = data.Results
+                  .map(m => ({ id: m.Model_ID, name: m.Model_Name }))
+                  .sort((a, b) => a.name.localeCompare(b.name));
+                setVehicles(curr => curr.map(veh => veh.id === id ? { ...veh, modelOptions: models } : veh));
+              }
+            })
+            .catch(console.error);
+        }
+        return prev;
+      });
+    }
+
+    if (field === 'tipoBase' && finalValue === 'Camión') {
+      setVehicles(prev => prev.map(v => v.id === id ? { ...v, largo: '', alto: '' } : v));
+    }
+    
+    // Si cambia tipoBase a Moto o ATV, limpiamos el modelo porque las opciones serán diferentes
+    if (field === 'tipoBase') {
+      setVehicles(prev => prev.map(v => v.id === id ? { ...v, modelo: '', largo: '', alto: '', trim: '' } : v));
+    }
+    
+    // Si cambia marca, modelo o año y es Vehículo, buscamos las medidas automáticamente
+    if (field === 'marca' || field === 'modelo' || field === 'anio') {
+      setVehicles(prev => {
+        const updated = prev.find(veh => veh.id === id);
+        if (updated && updated.tipoBase === 'Vehículo') {
+           const currentMarca = field === 'marca' ? finalValue : updated.marca;
+           const currentModelo = field === 'modelo' ? finalValue : updated.modelo;
+           const currentAnio = field === 'anio' ? finalValue : updated.anio;
+           
+           if (currentMarca && currentModelo && currentAnio) {
+             // Iniciar búsqueda automática (sin bloquear el tipeo)
+             searchVehicleDimensions(id, currentMarca, currentModelo, currentAnio);
+           }
+        }
+        return prev;
+      });
+    }
   };
 
   // Lógica de cálculo
@@ -712,6 +764,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                       >
                         <option value="Vehículo">Vehículo</option>
                         <option value="Camión">Camión</option>
+                        <option value="Motocicleta">Motocicleta</option>
+                        <option value="ATV/UTV">ATV/UTV</option>
                       </select>
                     </div>
                     <div>
@@ -722,28 +776,80 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                         style={{ ...simpleInputStyle, cursor: 'pointer' }}
                       >
                         <option value="">Seleccione...</option>
-                        {Array.from(
-                          { length: (v.tipoBase === 'Camión' ? 12 : 8) + 2 }, 
-                          (_, i) => new Date().getFullYear() + 1 - i
-                        ).map(y => (
-                          <option key={y} value={y}>{y}</option>
-                        ))}
+                        {(() => {
+                          const currentYear = new Date().getFullYear();
+                          const maxYear = currentYear + 1;
+                          const numYears = v.tipoBase === 'Camión' ? 15 : 8;
+                          return Array.from({ length: numYears + 1 }, (_, i) => maxYear - i).map(y => (
+                            <option key={y} value={y}>{y}</option>
+                          ));
+                        })()}
                       </select>
+                      {(() => {
+                        const currentYear = new Date().getFullYear();
+                        const numYears = v.tipoBase === 'Camión' ? 15 : 8;
+                        const oldestYear = currentYear + 1 - numYears;
+                        if (v.anio && parseInt(v.anio) === oldestYear && new Date().getMonth() >= 8) {
+                          return (
+                            <div style={{ marginTop: '4px', color: '#d97706', fontSize: '0.7rem' }}>
+                              ⚠ Hay riesgo de no entrar a tiempo
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
                     </div>
                   </div>
 
-                  <div style={{ marginBottom: '0.75rem' }}>
+                  <div style={{ marginBottom: '0.75rem', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Marca</label>
-                    <input type="text" value={v.marca} onChange={(e) => handleVehicleChange(v.id, 'marca', e.target.value)} style={simpleInputStyle} />
+                    <input 
+                      type="text" 
+                      list="makes-list"
+                      value={v.marca} 
+                      onChange={(e) => handleVehicleChange(v.id, 'marca', e.target.value)} 
+                      style={simpleInputStyle} 
+                    />
+                    <datalist id="makes-list">
+                      {vehicleMakes.map(m => (
+                        <option key={m.id} value={m.name} />
+                      ))}
+                    </datalist>
                   </div>
 
-                  <div style={{ marginBottom: '0.75rem' }}>
+                  <div style={{ marginBottom: '0.75rem', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Modelo</label>
-                    <input type="text" value={v.modelo} onChange={(e) => handleVehicleChange(v.id, 'modelo', e.target.value)} style={simpleInputStyle} />
+                    <input 
+                      type="text" 
+                      list={`models-list-${v.id}`}
+                      value={v.modelo} 
+                      onChange={(e) => handleVehicleChange(v.id, 'modelo', e.target.value)} 
+                      style={{...simpleInputStyle, paddingRight: '2rem'}} 
+                    />
+                    
+                    {v.modelOptions && v.modelOptions.length > 0 && (
+                      <datalist id={`models-list-${v.id}`}>
+                        {v.modelOptions.map(opt => (
+                          <option key={opt.id} value={opt.name} />
+                        ))}
+                      </datalist>
+                    )}
+
+                    {v.loadingAPI && (
+                      <div style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-10%)' }}>
+                        <Loader2 size={16} color="var(--accent-color)" className="spin-animation" />
+                      </div>
+                    )}
                     
                     {v.notFound && (
                       <div style={{ marginTop: '6px', color: '#d97706', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <span>⚠</span> No encontramos este modelo en la base de datos. Por favor digita las medidas manualmente.
+                        <span>⚠</span> No encontramos medidas para este modelo. Por favor digítalas manualmente.
+                      </div>
+                    )}
+                    
+                    {v.trim && !v.notFound && !v.loadingAPI && (
+                      <div style={{ marginTop: '6px', color: '#3fb950', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <CheckCircle2 size={12} /> Medidas obtenidas: {v.trim}
                       </div>
                     )}
                   </div>

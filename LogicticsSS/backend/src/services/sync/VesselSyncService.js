@@ -1,13 +1,11 @@
 const pool = require('../../config/db');
+// We require the above to re-use the logic if possible, or just the clients directly
 const MSCClient = require('../../providers/msc/MSCClient');
 const MSCVesselMapper = require('../../providers/msc/MSCVesselMapper');
+const MaerskClient = require('../../providers/maersk/MaerskClient');
+const MaerskVesselMapper = require('../../providers/maersk/MaerskVesselMapper');
 
 class VesselSyncService {
-  /**
-   * Sincroniza los buques (Vessels) de una naviera específica.
-   * @param {string} carrier - Código de la naviera (ej. 'MSC').
-   * @returns {Object} Resumen de la sincronización.
-   */
   static async sync(carrier) {
     const summary = {
       recordsRead: 0,
@@ -16,34 +14,39 @@ class VesselSyncService {
       recordsDeactivated: 0
     };
 
-    if (carrier !== 'MSC') {
+    let internalVessels = [];
+    let carrierId;
+
+    if (carrier === 'MSC') {
+      const client = new MSCClient();
+      carrierId = 5;
+      try {
+        const response = await client.getVessels(''); 
+        const externalVessels = Array.isArray(response) ? response : (response.vessels || response.value || []);
+        internalVessels = MSCVesselMapper.toInternalList(externalVessels, carrierId);
+      } catch (error) {
+        if (error.status === 400 || error.status === 500) {
+          console.warn('Fallo getVessels genérico, se requiere parámetro. Saltando.');
+          return summary;
+        }
+        throw error;
+      }
+    } else if (carrier === 'MAERSK') {
+      const client = new MaerskClient();
+      carrierId = 6;
+      try {
+        const response = await client.getVessels({});
+        const externalVessels = Array.isArray(response) ? response : (response.vessels || response.value || []);
+        internalVessels = MaerskVesselMapper.toInternalList(externalVessels, carrierId);
+      } catch (error) {
+        console.warn('Fallo getVessels Maersk. Saltando.', error.message);
+        return summary;
+      }
+    } else {
       throw new Error(`Provider for carrier ${carrier} is not implemented for VESSELS yet.`);
     }
 
-    // MSC Integration
-    const client = new MSCClient();
-    let externalVessels = [];
-    
-    // Obtenemos todos los buques (el api referential de MSC podría pedir parámetros, 
-    // asumiremos query vacío para traer todo o ajustaremos si falla).
-    try {
-      const response = await client.getVessels(''); 
-      // MSC retorna un array o un objeto con los buques
-      externalVessels = Array.isArray(response) ? response : (response.vessels || response.value || []);
-    } catch (error) {
-      if (error.status === 400 || error.status === 500) {
-        // Fallback: si requiere param, podemos hacer una prueba con una query vacía que traiga los primeros 100
-        console.warn('Fallo getVessels genérico, se requiere parámetro. Saltando.');
-        return summary;
-      }
-      throw error;
-    }
-
-    summary.recordsRead = externalVessels.length;
-
-    // Carrier ID (MSC = 5 por defecto en nuestros scripts)
-    const carrierId = 5; 
-    const internalVessels = MSCVesselMapper.toInternalList(externalVessels, carrierId);
+    summary.recordsRead = internalVessels.length;
 
     const dbClient = await pool.connect();
     try {

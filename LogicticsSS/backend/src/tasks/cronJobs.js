@@ -13,6 +13,18 @@ const initCronJobs = () => {
     timezone: 'America/El_Salvador'
   });
 
+  // Tarea para sincronizar CarAPI a las 3:00 AM
+  cron.schedule('0 3 * * *', async () => {
+    console.log('[CRON] Iniciando sincronización de catálogo de vehículos (CarAPI)');
+    const carApiService = require('../services/CarApiService');
+    const currentYear = new Date().getFullYear();
+    // Siempre mantenemos actualizados los últimos 10 años
+    await carApiService.syncVehicleCatalogs(currentYear - 10, currentYear);
+  }, {
+    scheduled: true,
+    timezone: 'America/El_Salvador'
+  });
+
   console.log(`[CRON] Jobs inicializados. Schedule: ${schedule} (America/El_Salvador)`);
 };
 
