@@ -1,0 +1,149 @@
+import React, { useState, useEffect } from 'react';
+import { Clock, Phone, MapPin, CheckCircle, Circle, Loader2, MessageCircle } from 'lucide-react';
+
+const QuoteHistory = () => {
+  const [quotes, setQuotes] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchQuotes = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('http://localhost:5000/api/v1/quotes/menaje');
+      const json = await response.json();
+      if (json.success) {
+        setQuotes(json.data);
+      }
+    } catch (error) {
+      console.error('Error fetching quotes:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchQuotes();
+  }, []);
+
+  const toggleSeguimiento = async (dui, currentState) => {
+    try {
+      const response = await fetch(`http://localhost:5000/api/v1/quotes/menaje/${dui}/seguimiento`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seguimiento: !currentState })
+      });
+      const json = await response.json();
+      if (json.success) {
+        setQuotes(prev => prev.map(q => q.dui === dui ? { ...q, seguimiento: !currentState } : q));
+      }
+    } catch (error) {
+      console.error('Error toggling seguimiento:', error);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--text-secondary)' }}>
+        <Loader2 size={32} className="spin-animation" />
+        <span style={{ marginLeft: '10px' }}>Cargando histórico...</span>
+      </div>
+    );
+  }
+
+  if (quotes.length === 0) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--text-secondary)', flexDirection: 'column' }}>
+        <Clock size={48} style={{ marginBottom: '1rem', opacity: 0.5 }} />
+        <h3>No hay cotizaciones registradas</h3>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding: '2rem', height: '100%', overflowY: 'auto', background: 'var(--bg-color)' }}>
+      <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: 0, marginBottom: '2rem', color: 'var(--text-primary)' }}>
+        <Clock size={24} color="var(--accent-color)" />
+        Histórico de Solicitudes
+      </h2>
+
+      <div style={{ display: 'grid', gap: '1.5rem', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+        {quotes.map(quote => (
+          <div key={quote.dui} style={{ background: 'var(--panel-bg)', borderRadius: '12px', border: '1px solid var(--border-color)', padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
+            
+            {/* Cabecera del Card */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div>
+                <h3 style={{ margin: '0 0 0.25rem 0', fontSize: '1.1rem', color: 'var(--text-primary)' }}>{quote.nombre}</h3>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', background: 'var(--bg-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                  DUI: {quote.dui}
+                </span>
+              </div>
+              <button 
+                onClick={() => toggleSeguimiento(quote.dui, quote.seguimiento)}
+                title={quote.seguimiento ? "Marcar como pendiente" : "Marcar como contactado"}
+                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: quote.seguimiento ? '#3fb950' : 'var(--text-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', fontSize: '0.7rem', gap: '4px' }}>
+                {quote.seguimiento ? <CheckCircle size={24} /> : <Circle size={24} />}
+                {quote.seguimiento ? 'Contactado' : 'Pendiente'}
+              </button>
+            </div>
+
+            {/* Datos de contacto y ubicación */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+              {quote.telefono && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Phone size={14} /> {quote.telefono}
+                  <a 
+                    href={`https://wa.me/${quote.telefono.replace(/\D/g, '')}`} 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    title="Chatear en WhatsApp"
+                    style={{ display: 'flex', alignItems: 'center', color: '#25D366', textDecoration: 'none', marginLeft: 'auto', background: 'rgba(37, 211, 102, 0.1)', padding: '4px 8px', borderRadius: '4px', fontSize: '0.8rem', gap: '4px', fontWeight: 'bold' }}>
+                    <MessageCircle size={14} /> Chatear
+                  </a>
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <MapPin size={14} /> {quote.ciudad}, {quote.estado} {quote.zip}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Clock size={14} /> {new Date(quote.fecha_cotizacion).toLocaleString()}
+              </div>
+            </div>
+
+            {/* Vehículos y Contenedores */}
+            <div style={{ background: 'rgba(0,0,0,0.05)', borderRadius: '8px', padding: '1rem', marginTop: 'auto' }}>
+              <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: 'var(--accent-color)', marginBottom: '0.5rem' }}>
+                Requerimientos
+              </div>
+              
+              {quote.contenedores && (
+                <div style={{ fontSize: '0.85rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                  <strong>Contenedores:</strong> {quote.contenedores}
+                </div>
+              )}
+              
+              {quote.espacio_solicitado && (
+                <div style={{ fontSize: '0.85rem', marginBottom: '0.75rem', color: 'var(--text-primary)' }}>
+                  <strong>Espacio:</strong> {quote.espacio_solicitado}
+                </div>
+              )}
+
+              {quote.vehiculos && quote.vehiculos.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <strong style={{ fontSize: '0.85rem' }}>Vehículos ({quote.vehiculos.length}):</strong>
+                  {quote.vehiculos.map((v, i) => (
+                    <div key={i} style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '0.5rem', borderLeft: '2px solid var(--border-color)' }}>
+                      {v.anio} {v.marca} {v.modelo} (L: {v.largo}, A: {v.alto}) {v.defensa ? '[Con Defensa]' : ''}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default QuoteHistory;

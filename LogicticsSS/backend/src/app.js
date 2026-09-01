@@ -44,8 +44,16 @@ app.use('/api/v1/admin', adminRoutes);
 const scheduleRoutes = require('./routes/scheduleRoutes');
 app.use('/api/v1/schedules', scheduleRoutes);
 
+// Quotes API routes
+const quotesRoutes = require('./routes/quotesRoutes');
+app.use('/api/v1/quotes/menaje', quotesRoutes);
+
 // Dynamic API Engine Routes
 const dynamicApiRoutes = require('./routes/dynamicApiRoutes');
 app.use('/api/v1/dynamic/test', dynamicApiRoutes);
+
+// Agent AI Chat Routes
+const agentRoutes = require('./routes/agentRoutes');
+app.use('/api/v1/agent', agentRoutes);
 
 module.exports = app;

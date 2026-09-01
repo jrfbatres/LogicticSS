@@ -56,3 +56,11 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-secondary);
 }
+
+.theme-aware-logo {
+  content: url('/logoclaro.jpg');
+}
+
+body.light-mode .theme-aware-logo {
+  content: url('/logo.png');
+}

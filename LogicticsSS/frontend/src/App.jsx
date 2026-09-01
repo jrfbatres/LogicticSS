@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import './App.css';
-import SidebarMenu from './components/SidebarMenu';
 import MapChart from './components/MapChart';
 import AgentPanel from './components/AgentPanel';
+import RateEngineDashboard from './components/RateEngineDashboard';
 import ContainerVisualizer from './components/ContainerVisualizer';
 import ApiTester from './components/ApiTester';
-import { Map, Code, Terminal, Sun, Moon, Activity } from 'lucide-react';
+import QuoteHistory from './components/QuoteHistory';
+import { Map, Code, Terminal, Sun, Moon, Activity, Clock } from 'lucide-react';
 
 function App() {
   const [externalSelection, setExternalSelection] = useState(null);
@@ -15,6 +16,9 @@ function App() {
   const [activeVehicles, setActiveVehicles] = useState([]);
   const [activeTab, setActiveTab] = useState('regional');
   const [isLightMode, setIsLightMode] = useState(false);
+  const [leftPanelWidth, setLeftPanelWidth] = useState(250);
+
+  // Resizer state managed inside the left panel block in render
 
   useEffect(() => {
     if (isLightMode) {
@@ -26,21 +30,79 @@ function App() {
 
   return (
     <div className="app-container">
-      <SidebarMenu onToggleFilter={() => setIsFilterPanelOpen(!isFilterPanelOpen)} isFilterActive={isFilterPanelOpen} />
       
-      <div className="main-content">
+      {/* LEFT EMPTY PANEL */}
+      <div style={{ width: `${leftPanelWidth}px`, background: 'var(--panel-bg)', borderRight: '1px solid var(--border-color)', position: 'relative', flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+        
+        {/* Renderizamos el cotizador aquí para que llene el espacio, permitiendo scroll si es necesario */}
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          <RateEngineDashboard 
+            onLocationFound={(loc) => {
+              setUserLocation(loc);
+              setHubLocations({ ports: [], centro: null });
+            }}
+            onClosestPortsFound={(ports) => {
+              const mapPorts = ports.map(p => ({
+                id: p.unlocode,
+                name: p.name,
+                lon: parseFloat(p.longitude),
+                lat: parseFloat(p.latitude),
+                distance: parseFloat(p.distance_miles),
+                coordinates: [parseFloat(p.longitude), parseFloat(p.latitude)]
+              }));
+              setHubLocations(prev => ({
+                ...prev,
+                ports: mapPorts
+              }));
+            }}
+            onViewRoute={(naviera, rutaId, category, customData) => setExternalSelection(customData || { naviera, rutaId, category })}
+          />
+        </div>
+
+        <div 
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const startX = e.clientX;
+            const startWidth = leftPanelWidth;
+            
+            const handleMove = (ev) => {
+               const newWidth = startWidth + (ev.clientX - startX); // Arrastrar a la derecha aumenta el ancho
+               if (newWidth >= 50 && newWidth <= 800) {
+                 setLeftPanelWidth(newWidth);
+               }
+            };
+            
+            const handleUp = () => {
+              document.removeEventListener('mousemove', handleMove);
+              document.removeEventListener('mouseup', handleUp);
+            };
+            
+            document.addEventListener('mousemove', handleMove);
+            document.addEventListener('mouseup', handleUp);
+          }}
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            right: '-4px', // Ahora el resizer está a la derecha del panel
+            width: '8px',
+            cursor: 'ew-resize',
+            zIndex: 100,
+            backgroundColor: 'transparent'
+          }}
+        />
+      </div>
+
+      <div className="main-content" style={{ display: 'flex', flexDirection: 'column', flex: 1, position: 'relative', overflow: 'hidden' }}>
         <div className="tabs-bar">
           <div className={`tab ${activeTab === 'regional' ? 'active' : ''}`} onClick={() => setActiveTab('regional')}>
             <Map size={16} /> Regional View
           </div>
+          <div className={`tab ${activeTab === 'historico' ? 'active' : ''}`} onClick={() => setActiveTab('historico')}>
+            <Clock size={16} /> Histórico
+          </div>
           <div className={`tab ${activeTab === 'api-tester' ? 'active' : ''}`} onClick={() => setActiveTab('api-tester')}>
             <Activity size={16} /> API Tester
-          </div>
-          <div className="tab">
-            <Code size={16} /> main.js
-          </div>
-          <div className="tab">
-            <Terminal size={16} /> terminal
           </div>
           <div style={{ flex: 1 }}></div>
           <div className="tab" onClick={() => setIsLightMode(!isLightMode)} style={{ cursor: 'pointer', padding: '0 1rem', borderLeft: '1px solid var(--border-color)', borderRight: 'none' }}>
@@ -57,29 +119,14 @@ function App() {
             isFilterPanelOpen={isFilterPanelOpen}
             setIsFilterPanelOpen={setIsFilterPanelOpen}
           />
+        ) : activeTab === 'historico' ? (
+          <QuoteHistory />
         ) : activeTab === 'api-tester' ? (
           <ApiTester />
         ) : null}
       </div>
 
-      <AgentPanel 
-        onViewRoute={(naviera, rutaId, category, customData) => setExternalSelection(customData || { naviera, rutaId, category })} 
-        onUserLocationFound={(loc, ports, centro) => { setUserLocation(loc); setHubLocations({ ports, centro }); }}
-        onHubsUpdate={(ports) => {
-          setHubLocations(prev => ({
-            ...prev,
-            ports: ports
-          }));
-        }}
-        onPortSelected={(selectedPort) => {
-           // Filtrar el arreglo de puertos para que solo quede el seleccionado
-           setHubLocations(prev => ({
-              ...prev,
-              ports: [selectedPort]
-           }));
-        }}
-        onVehiclesUpdate={(list) => setActiveVehicles(list)}
-      />
+      <AgentPanel />
       <ContainerVisualizer vehicles={activeVehicles} />
     </div>
   );
