@@ -43,12 +43,15 @@ function App() {
             }}
             onClosestPortsFound={(ports) => {
               const mapPorts = ports.map(p => ({
-                id: p.unlocode,
+                id: p.unlocode || p.id,
                 name: p.name,
-                lon: parseFloat(p.longitude),
-                lat: parseFloat(p.latitude),
+                lon: parseFloat(p.longitude || p.lon),
+                lat: parseFloat(p.latitude || p.lat),
                 distance: parseFloat(p.distance_miles),
-                coordinates: [parseFloat(p.longitude), parseFloat(p.latitude)]
+                coordinates: [parseFloat(p.longitude || p.lon), parseFloat(p.latitude || p.lat)],
+                geometry: p.geometry,
+                selected: p.selected,
+                duration_formatted: p.duration_formatted
               }));
               setHubLocations(prev => ({
                 ...prev,

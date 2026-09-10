@@ -58,6 +58,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
   const [telefonoError, setTelefonoError] = useState('');
   const [dui, setDui] = useState('');
   const [duiError, setDuiError] = useState('');
+  const [estatusMigratorio, setEstatusMigratorio] = useState('');
+  const [ubicacionActual, setUbicacionActual] = useState('');
+  const [contactoAlternoNombre, setContactoAlternoNombre] = useState('');
+  const [contactoAlternoTelefono, setContactoAlternoTelefono] = useState('');
+  const [usaTercero, setUsaTercero] = useState(false);
+  const [nombreTercero, setNombreTercero] = useState('');
+  const [parentescoTercero, setParentescoTercero] = useState('');
+  const [usaCuarto, setUsaCuarto] = useState(false);
+  const [nombreCuarto, setNombreCuarto] = useState('');
+  const [parentescoCuarto, setParentescoCuarto] = useState('');
+  const [fechaCotizacion, setFechaCotizacion] = useState(new Date().toISOString().split('T')[0]);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [backupClient, setBackupClient] = useState(null);
 
@@ -333,7 +344,18 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
           estado: state,
           vehiculos: vehicles,
           espacio_solicitado: espacioSol,
-          contenedores: contenedoresReq
+          contenedores: contenedoresReq,
+          estatus_migratorio: estatusMigratorio,
+          ubicacion_actual: ubicacionActual,
+          contacto_alterno_nombre: contactoAlternoNombre,
+          contacto_alterno_telefono: contactoAlternoTelefono,
+          usa_tercero: usaTercero,
+          nombre_tercero: nombreTercero,
+          parentesco_tercero: parentescoTercero,
+          usa_cuarto: usaCuarto,
+          nombre_cuarto: nombreCuarto,
+          parentesco_cuarto: parentescoCuarto,
+          fecha_cotizacion: fechaCotizacion
         })
       });
     } catch (e) {
@@ -599,15 +621,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
               })()}
             </div>
 
-            {/* Botón Siguiente / Cotizar */}
-            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.5rem' }}>
-              <button 
-                onClick={handleSearchRates}
-                disabled={isSearchingRates}
-                style={{ background: 'var(--accent-color)', color: '#fff', border: 'none', padding: '0.5rem 2rem', borderRadius: '6px', fontSize: '0.95rem', fontWeight: 'bold', cursor: isSearchingRates ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 2px 4px rgba(0,0,0,0.1)', opacity: isSearchingRates ? 0.7 : 1 }}>
-                {isSearchingRates ? 'Cotizando...' : 'Cotizar'}
-              </button>
-            </div>
+
           </div>
         )}
 
@@ -627,9 +641,35 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       const res = await fetch(`http://localhost:5000/api/v1/referential/closest-ports?lat=${lat}&lng=${lon}&carrierId=5&limit=3`);
       if (res.ok) {
         const data = await res.json();
-        setClosestPorts(data);
+        
+        // Fetch driving routes for each port
+        const portsWithRoutes = await Promise.all(data.map(async (port) => {
+          try {
+            const routeRes = await fetch(`http://localhost:5000/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${port.latitude}&destinationLng=${port.longitude}`);
+            if (routeRes.ok) {
+              const routeData = await routeRes.json();
+              if (routeData.success) {
+                return {
+                  ...port,
+                  distance_miles: routeData.distance_miles, // Overwrite straight-line with road distance
+                  duration_minutes: routeData.duration_minutes,
+                  duration_formatted: routeData.duration_formatted,
+                  geometry: routeData.geometry
+                };
+              }
+            }
+          } catch(routeErr) {
+            console.error(`Error fetching driving route for port ${port.unlocode}:`, routeErr);
+          }
+          return port; // fallback to straight-line if route fails
+        }));
+        
+        // Sort by road distance
+        portsWithRoutes.sort((a, b) => (a.distance_miles || 9999) - (b.distance_miles || 9999));
+
+        setClosestPorts(portsWithRoutes);
         if (onClosestPortsFound) {
-          onClosestPortsFound(data);
+          onClosestPortsFound(portsWithRoutes);
         }
       }
     } catch(e) {
@@ -804,7 +844,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
           </div>
           <button 
             onClick={() => {
-              setBackupClient({ clientName, telefono, dui });
+              setBackupClient({ clientName, telefono, dui, estatusMigratorio, ubicacionActual, contactoAlternoNombre, contactoAlternoTelefono, usaTercero, nombreTercero, parentescoTercero, usaCuarto, nombreCuarto, parentescoCuarto, fechaCotizacion });
               setIsClientModalOpen(true);
             }}
             style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold' }}>
@@ -815,7 +855,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
         {clientName || dui ? (
           <div 
             onClick={() => {
-              setBackupClient({ clientName, telefono, dui });
+              setBackupClient({ clientName, telefono, dui, estatusMigratorio, ubicacionActual, contactoAlternoNombre, contactoAlternoTelefono, usaTercero, nombreTercero, parentescoTercero, usaCuarto, nombreCuarto, parentescoCuarto, fechaCotizacion });
               setIsClientModalOpen(true);
             }}
             style={{ padding: '0.5rem 0.75rem', background: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -839,14 +879,14 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
       {/* Sección 1: Ubicación */}
       {(() => {
-        const isClientValid = Boolean(clientName && dui && dui.length === 10 && !duiError && (!telefono || (!telefonoError)));
+        const isClientValid = Boolean(clientName);
         
         return (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <MapPin size={20} color={isClientValid ? "var(--accent-color)" : "var(--text-secondary)"} />
-                <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: isClientValid ? 'inherit' : 'var(--text-secondary)' }}>Origen (USA)</h2>
+                <MapPin size={20} color="var(--accent-color)" />
+                <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: 'inherit' }}>Origen (USA)</h2>
               </div>
               {resolvedLocation && (
                 <button onClick={() => {
@@ -861,11 +901,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
               )}
             </div>
 
-            {!isClientValid ? (
-              <div style={{ padding: '0.75rem', background: 'rgba(0,0,0,0.05)', border: '1px dashed var(--border-color)', borderRadius: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', textAlign: 'center', marginTop: '0.5rem' }}>
-                🔒 Agrega el cliente para habilitar
-              </div>
-            ) : !resolvedLocation ? (
+            {!resolvedLocation ? (
               <>
                 <p style={{ fontSize: '1.05rem', color: 'var(--text-secondary)', marginBottom: '1rem', lineHeight: '1.5' }}>
                   Ingresa el <strong>Código ZIP (5 dígitos)</strong> o si no lo tienes, ingresa la <strong>Ciudad</strong>.
@@ -952,26 +988,67 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
       <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '0' }} />
 
+      {/* Puertos Cercanos */}
+      {closestPorts && closestPorts.length > 0 && (
+        <div style={{ marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+          <h3 style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '0.5rem' }}>Opciones Terrestres Sugeridas</h3>
+          <div style={{ background: 'var(--panel-bg)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              <thead>
+                <tr style={{ background: 'rgba(255, 255, 255, 0.05)', borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
+                  <th style={{ padding: '0.5rem' }}>Puerto</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'right' }}>Millas</th>
+                  <th style={{ padding: '0.5rem', textAlign: 'right' }}>Tiempo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {closestPorts.map((port, idx) => (
+                  <tr 
+                    key={idx}
+                    onClick={() => {
+                      if (onClosestPortsFound) {
+                        const updatedPorts = closestPorts.map(p => ({
+                          ...p,
+                          selected: p.id === port.id || p.unlocode === port.unlocode
+                        }));
+                        setClosestPorts(updatedPorts);
+                        onClosestPortsFound(updatedPorts);
+                      }
+                    }}
+                    style={{ 
+                      borderBottom: '1px solid var(--border-color)', 
+                      cursor: 'pointer', 
+                      background: port.selected ? 'rgba(0, 229, 255, 0.1)' : 'transparent', 
+                      transition: 'background 0.2s' 
+                    }}
+                    onMouseEnter={(e) => { if (!port.selected) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)' }}
+                    onMouseLeave={(e) => { if (!port.selected) e.currentTarget.style.background = 'transparent' }}
+                  >
+                    <td style={{ padding: '0.5rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>{port.name}</td>
+                    <td style={{ padding: '0.5rem', textAlign: 'right' }}>{port.distance_miles ? port.distance_miles.toFixed(1) + ' mi' : '...'}</td>
+                    <td style={{ padding: '0.5rem', textAlign: 'right' }}>{port.duration_formatted || '...'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* Sección 2: Vehículos */}
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Car size={20} color={resolvedLocation ? "var(--accent-color)" : "var(--text-secondary)"} />
-            <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: resolvedLocation ? 'inherit' : 'var(--text-secondary)' }}>Vehículos</h2>
+            <Car size={20} color="var(--accent-color)" />
+            <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: 'inherit' }}>Vehículos</h2>
           </div>
           <button 
             onClick={handleAddVehicle}
-            disabled={!resolvedLocation}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: resolvedLocation ? 'pointer' : 'not-allowed', fontSize: '0.85rem', fontWeight: 'bold', opacity: resolvedLocation ? 1 : 0.5 }}>
+            style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold', opacity: 1 }}>
             <Plus size={14} /> Agregar
           </button>
         </div>
 
-        {!resolvedLocation ? (
-          <div style={{ padding: '0.75rem', background: 'rgba(0,0,0,0.05)', border: '1px dashed var(--border-color)', borderRadius: '6px', color: 'var(--text-secondary)', fontSize: '0.85rem', textAlign: 'center' }}>
-            🔒 Define el origen para habilitar
-          </div>
-        ) : (
           <>
             {vehicles.length === 0 && (
               <p style={{ margin: '0 0 0.5rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
@@ -1001,9 +1078,19 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
               ))}
             </div>
           </>
-        )}
 
         {renderCalculation()}
+
+        {clientName && (resolvedLocation || city || zipCode) && vehicles.length > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem', marginBottom: '1.5rem' }}>
+            <button 
+              onClick={handleSearchRates}
+              disabled={isSearchingRates}
+              style={{ background: 'var(--accent-color)', color: '#fff', border: 'none', padding: '0.75rem 3rem', borderRadius: '8px', fontSize: '1.1rem', fontWeight: 'bold', cursor: isSearchingRates ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', opacity: isSearchingRates ? 0.7 : 1 }}>
+              {isSearchingRates ? 'Guardando...' : 'Siguiente'}
+            </button>
+          </div>
+        )}
 
         {/* Sección de Resultados de Tarifas */}
         {ratesError && !ratesResults && (
@@ -1307,6 +1394,15 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div>
+                <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Fecha de Cotización</label>
+                <input 
+                  type="date" 
+                  value={fechaCotizacion} 
+                  onChange={e => setFechaCotizacion(e.target.value)} 
+                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                />
+              </div>
+              <div>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Nombre Completo</label>
                 <input 
                   type="text" 
@@ -1352,6 +1448,109 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 />
                 {duiError && <div style={{ color: '#ef4444', fontSize: '0.8rem', position: 'absolute', bottom: '-20px', right: 0, fontWeight: 'bold' }}>{duiError}</div>}
               </div>
+
+              {/* NEW FIELDS START */}
+              <div>
+                <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Estatus Migratorio</label>
+                <select 
+                  value={estatusMigratorio} 
+                  onChange={e => setEstatusMigratorio(e.target.value)} 
+                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}}
+                >
+                  <option value="">Seleccione...</option>
+                  <option value="TPS">TPS</option>
+                  <option value="Residente">Residente</option>
+                  <option value="Ciudadano">Ciudadano</option>
+                  <option value="Ilegal">Ilegal</option>
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Ubicación Actual</label>
+                <select 
+                  value={ubicacionActual} 
+                  onChange={e => setUbicacionActual(e.target.value)} 
+                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}}
+                >
+                  <option value="">Seleccione...</option>
+                  <option value="USA">USA</option>
+                  <option value="El Salvador">El Salvador</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Contacto Alterno (Nombre)</label>
+                  <input 
+                    type="text" 
+                    placeholder="Ej: María Pérez" 
+                    value={contactoAlternoNombre} 
+                    onChange={e => setContactoAlternoNombre(e.target.value)} 
+                    style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Contacto Alterno (Tel)</label>
+                  <input 
+                    type="text" 
+                    placeholder="Ej: (555) 555-5555" 
+                    value={contactoAlternoTelefono} 
+                    onChange={e => setContactoAlternoTelefono(e.target.value)} 
+                    style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.95rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={usaTercero} onChange={e => setUsaTercero(e.target.checked)} />
+                  ¿Usará nombre de un tercero?
+                </label>
+                {usaTercero && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.5rem' }}>
+                    <input 
+                      type="text" 
+                      placeholder="Nombre del tercero" 
+                      value={nombreTercero} 
+                      onChange={e => setNombreTercero(e.target.value)} 
+                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    />
+                    <input 
+                      type="text" 
+                      placeholder="Parentesco" 
+                      value={parentescoTercero} 
+                      onChange={e => setParentescoTercero(e.target.value)} 
+                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.95rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={usaCuarto} onChange={e => setUsaCuarto(e.target.checked)} />
+                  ¿Usará nombre de un cuarto?
+                </label>
+                {usaCuarto && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.5rem' }}>
+                    <input 
+                      type="text" 
+                      placeholder="Nombre del cuarto" 
+                      value={nombreCuarto} 
+                      onChange={e => setNombreCuarto(e.target.value)} 
+                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    />
+                    <input 
+                      type="text" 
+                      placeholder="Parentesco" 
+                      value={parentescoCuarto} 
+                      onChange={e => setParentescoCuarto(e.target.value)} 
+                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    />
+                  </div>
+                )}
+              </div>
+              {/* NEW FIELDS END */}
             </div>
             
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2.5rem', gap: '1rem' }}>
@@ -1361,6 +1560,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     setClientName(backupClient.clientName);
                     setTelefono(backupClient.telefono);
                     setDui(backupClient.dui);
+                    setEstatusMigratorio(backupClient.estatusMigratorio);
+                    setUbicacionActual(backupClient.ubicacionActual);
+                    setContactoAlternoNombre(backupClient.contactoAlternoNombre);
+                    setContactoAlternoTelefono(backupClient.contactoAlternoTelefono);
+                    setUsaTercero(backupClient.usaTercero);
+                    setNombreTercero(backupClient.nombreTercero);
+                    setParentescoTercero(backupClient.parentescoTercero);
+                    setUsaCuarto(backupClient.usaCuarto);
+                    setNombreCuarto(backupClient.nombreCuarto);
+                    setParentescoCuarto(backupClient.parentescoCuarto);
+                    setFechaCotizacion(backupClient.fechaCotizacion);
                   }
                   setTelefonoError('');
                   setDuiError('');
@@ -1391,7 +1601,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
                   setIsClientModalOpen(false);
                 }} 
-                style={{ background: 'var(--accent-color)', color: '#fff', border: 'none', padding: '0.75rem 2rem', borderRadius: '8px', fontSize: '1rem', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+                disabled={!clientName}
+                style={{ background: 'var(--accent-color)', color: '#fff', border: 'none', padding: '0.75rem 2rem', borderRadius: '8px', fontSize: '1rem', fontWeight: 'bold', cursor: clientName ? 'pointer' : 'not-allowed', opacity: clientName ? 1 : 0.5, boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
                 Guardar
               </button>
             </div>

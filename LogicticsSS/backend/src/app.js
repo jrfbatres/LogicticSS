@@ -44,6 +44,10 @@ app.use('/api/v1/admin', adminRoutes);
 const scheduleRoutes = require('./routes/scheduleRoutes');
 app.use('/api/v1/schedules', scheduleRoutes);
 
+// Routes API
+const routesApi = require('./routes/routesApi');
+app.use('/api/v1/routes', routesApi);
+
 // Quotes API routes
 const quotesRoutes = require('./routes/quotesRoutes');
 app.use('/api/v1/quotes/menaje', quotesRoutes);

@@ -3,6 +3,7 @@ const app = require('./src/app');
 const pool = require('./src/config/db');
 
 const { initCronJobs } = require('./src/tasks/cronJobs');
+require('./src/cron'); // Inicializar crons de dimensiones
 
 const PORT = process.env.PORT || 5000;
 

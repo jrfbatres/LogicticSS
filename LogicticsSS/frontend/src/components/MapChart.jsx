@@ -44,6 +44,52 @@ export default function MapChart({ externalSelection, setExternalSelection, user
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [hoverInfo, setHoverInfo] = useState({ show: false, naviera: '', ruta: '', stateName: '', x: 0, y: 0 });
 
+  const [mapCenter, setMapCenter] = useState([-100, 30]);
+  const [mapZoom, setMapZoom] = useState(1.2);
+
+  useEffect(() => {
+    if (userLocation && hubLocations && hubLocations.ports) {
+      const portToFit = hubLocations.ports.find(p => p.selected);
+      
+      if (portToFit && portToFit.geometry && portToFit.geometry.length > 0) {
+        let minLon = 180, maxLon = -180, minLat = 90, maxLat = -90;
+        portToFit.geometry.forEach(([lon, lat]) => {
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+        });
+        
+        // Include user location in bounds just in case
+        if (userLocation.lon < minLon) minLon = parseFloat(userLocation.lon);
+        if (userLocation.lon > maxLon) maxLon = parseFloat(userLocation.lon);
+        if (userLocation.lat < minLat) minLat = parseFloat(userLocation.lat);
+        if (userLocation.lat > maxLat) maxLat = parseFloat(userLocation.lat);
+
+        const centerLon = (minLon + maxLon) / 2;
+        const centerLat = (minLat + maxLat) / 2;
+        
+        const latDiff = maxLat - minLat;
+        const lonDiff = maxLon - minLon;
+        const maxDiff = Math.max(latDiff, lonDiff);
+        
+        let newZoom = 1.2;
+        if (maxDiff > 0) {
+          // Adjust zoom heuristically, add some padding
+          newZoom = Math.min(20, 25 / (maxDiff * 1.2));
+          if (newZoom < 1.2) newZoom = 1.2;
+        }
+        
+        setMapCenter([centerLon, centerLat]);
+        setMapZoom(newZoom);
+      } else {
+        // Reset to default
+        setMapCenter([-100, 30]);
+        setMapZoom(1.2);
+      }
+    }
+  }, [userLocation, hubLocations]);
+
   // Drag logic for detail panel
   const containerRef = React.useRef(null);
   const [panelPos, setPanelPos] = useState({ top: 20, right: 20, left: 'auto', bottom: 'auto' });
@@ -320,7 +366,14 @@ export default function MapChart({ externalSelection, setExternalSelection, user
         projectionConfig={{ scale: 700, center: [-10, 20] }}
         style={{ width: "100%", height: "100%" }}
       >
-        <ZoomableGroup center={[-100, 30]} zoom={1.2}>
+        <ZoomableGroup 
+          center={mapCenter} 
+          zoom={mapZoom} 
+          onMoveEnd={({ coordinates, zoom }) => {
+            setMapCenter(coordinates);
+            setMapZoom(zoom);
+          }}
+        >
           <Geographies geography={geoUrlUS}>
             {({ geographies }) =>
               geographies.filter(geo => !["Hawaii", "Puerto Rico", "Alaska"].includes(geo.properties.name)).map((geo) => (
@@ -558,12 +611,16 @@ export default function MapChart({ externalSelection, setExternalSelection, user
               
               return (
                 <>
-                  {/* Líneas a los Top 3 Puertos */}
+                  {/* Líneas a los Puertos Sugeridos (Dibujamos todas las rutas, destacando la seleccionada) */}
                   {hubLocations && Array.isArray(hubLocations.ports) && hubLocations.ports.map((port, index) => {
                     if (!port || isNaN(parseFloat(port.lon)) || isNaN(parseFloat(port.lat))) return null;
                     
-                    const isClosest = index === 0;
-                    const lineColor = isClosest ? "#FFCC00" : "rgba(0, 229, 255, 0.8)";
+                    const hasSelected = hubLocations.ports.some(p => p.selected);
+                    // Si hay uno seleccionado, destacamos solo ese. Si no hay seleccionado, destacamos el primero.
+                    const isHighlighted = port.selected || (!hasSelected && index === 0);
+                    
+                    const lineColor = isHighlighted ? "#FFC107" : "rgba(255, 193, 7, 0.3)";
+                    const strokeWidth = isHighlighted ? 2.5 : 1.5;
                     const pLon = parseFloat(port.lon);
                     const pLat = parseFloat(port.lat);
                     
@@ -571,32 +628,58 @@ export default function MapChart({ externalSelection, setExternalSelection, user
                     if (Math.abs(uLon - pLon) < 0.01 && Math.abs(uLat - pLat) < 0.01) return null;
 
                     return (
-                      <React.Fragment key={`line-${index}`}>
-                        <Line
-                          coordinates={[[uLon, uLat], [pLon, pLat]]}
-                          stroke={lineColor}
-                          strokeWidth={isClosest ? 2 : 1.5}
-                          strokeDasharray="4 4"
-                          strokeLinecap="round"
-                        />
-                        <Marker coordinates={[
-                          (uLon + pLon) / 2,
-                          (uLat + pLat) / 2
-                        ]}>
-                          <rect x="-15" y="-10" width="30" height="12" fill="#161b22" rx="3" />
-                          <text
-                            textAnchor="middle"
-                            y="0"
-                            style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: "10px", fill: lineColor, fontWeight: "bold" }}
-                          >
-                            {Math.round(port.distance || 0)} mi
-                          </text>
-                        </Marker>
+                      <React.Fragment key={`port-route-${index}`}>
+                        {/* Dibujar la ruta real usando la geometría si existe */}
+                        {port.geometry ? (
+                          (() => {
+                            const lines = [];
+                            const coords = port.geometry;
+                            for (let i = 0; i < coords.length - 1; i++) {
+                              lines.push({
+                                from: coords[i],
+                                to: coords[i+1]
+                              });
+                            }
+                            return lines.map((segment, sIdx) => (
+                              <Line
+                                key={`segment-${sIdx}`}
+                                coordinates={[segment.from, segment.to]}
+                                stroke={lineColor}
+                                strokeWidth={strokeWidth}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            ));
+                          })()
+                        ) : (
+                          <Line
+                            coordinates={[[uLon, uLat], [pLon, pLat]]}
+                            stroke={lineColor}
+                            strokeWidth={strokeWidth}
+                            strokeDasharray="4 4"
+                            strokeLinecap="round"
+                          />
+                        )}
+
+                        {/* Marcador de distancia a la mitad de la ruta (minimalista) */}
+                        {(() => {
+                            const midPoint = port.geometry ? port.geometry[Math.floor(port.geometry.length / 2)] : [(uLon + pLon) / 2, (uLat + pLat) / 2];
+                            return (
+                                <Marker coordinates={midPoint}>
+                                  <rect x="-20" y="-10" width="40" height="20" fill={isHighlighted ? "rgba(22, 27, 34, 0.85)" : "rgba(22, 27, 34, 0.4)"} rx="10" />
+                                  <text textAnchor="middle" y="3" style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: "10px", fill: lineColor, fontWeight: "bold" }}>
+                                    {Math.round(port.distance || 0)} mi
+                                  </text>
+                                </Marker>
+                            );
+                        })()}
+
+
 
                         {/* Marcador adicional en el propio puerto para "alumbrarlo" */}
                         <Marker coordinates={[pLon, pLat]}>
-                           <circle r={isClosest ? 5 : 3} fill={lineColor} opacity="0.8" />
-                           <text textAnchor="middle" y="14" style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: "10px", fill: "#e6edf3", textShadow: "1px 1px 2px #000" }}>
+                           <circle r={isHighlighted ? 5 : 3} fill={lineColor} opacity={isHighlighted ? "0.9" : "0.5"} />
+                           <text textAnchor="middle" y="14" style={{ fontFamily: "Inter, system-ui, sans-serif", fontSize: "10px", fill: isHighlighted ? "#e6edf3" : "rgba(230, 237, 243, 0.6)", textShadow: "1px 1px 2px #000" }}>
                              {port.name}
                            </text>
                         </Marker>

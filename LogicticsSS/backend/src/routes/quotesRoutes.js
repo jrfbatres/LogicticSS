@@ -11,4 +11,10 @@ router.get('/', quotesController.getQuotes);
 // Actualizar seguimiento
 router.put('/:dui/seguimiento', quotesController.toggleSeguimiento);
 
+// Eliminar cotización (soft delete)
+router.delete('/:id', quotesController.softDeleteQuote);
+
+// Editar cotización
+router.put('/:id', quotesController.updateQuote);
+
 module.exports = router;
