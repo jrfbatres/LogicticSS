@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
 
 const legacyRoutes = require('./routes/legacy');
@@ -59,5 +60,22 @@ app.use('/api/v1/dynamic/test', dynamicApiRoutes);
 // Agent AI Chat Routes
 const agentRoutes = require('./routes/agentRoutes');
 app.use('/api/v1/agent', agentRoutes);
+
+// Tareas API Routes
+const tareasRoutes = require('./routes/tareas');
+app.use('/api/v1/tareas', tareasRoutes);
+
+// Expedientes API Routes
+const expedientesRoutes = require('./routes/expedientes');
+app.use('/api/v1/expedientes', expedientesRoutes);
+
+// Proveedores y Yardas de Contenedores API Routes
+const proveedoresYardasRoutes = require('./routes/proveedoresYardas');
+app.use('/api/v1/proveedores-yardas', proveedoresYardasRoutes);
+
+// Configuración editable en tiempo real de la Página Principal + imágenes subidas
+app.use('/uploads/landing', express.static(path.join(__dirname, '..', 'uploads', 'landing')));
+const landingConfigRoutes = require('./routes/landingConfig');
+app.use('/api/v1/landing-config', landingConfigRoutes);
 
 module.exports = app;

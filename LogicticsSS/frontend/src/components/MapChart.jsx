@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup, Line, Marker } from 'react-simple-maps';
+import { Plus, Minus, RotateCcw } from 'lucide-react';
 import shippingData from '../data/shippingRoutes.json';
 import roroData from '../data/roroRoutes.json';
 
@@ -32,11 +33,25 @@ function findOriginalWaypoints(navieraNombre, rutaNombre) {
   return null;
 }
 
-export default function MapChart({ externalSelection, setExternalSelection, userLocation, hubLocations, isFilterPanelOpen, setIsFilterPanelOpen }) {
+export default function MapChart({ 
+  externalSelection, 
+  setExternalSelection, 
+  userLocation, 
+  hubLocations, 
+  isFilterPanelOpen, 
+  setIsFilterPanelOpen,
+  initialCategory = 'fcl'
+}) {
   const [mapData, setMapData] = useState([]);
   const [loading, setLoading] = useState(true);
   
-  const [category, setCategory] = useState('fcl'); // 'fcl' or 'roro'
+  const [category, setCategory] = useState(initialCategory); // 'fcl' or 'roro'
+
+  useEffect(() => {
+    if (initialCategory) {
+      setCategory(initialCategory);
+    }
+  }, [initialCategory]);
   const [selectedNaviera, setSelectedNaviera] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('All');
   const [selectedRouteId, setSelectedRouteId] = useState('');
@@ -47,48 +62,81 @@ export default function MapChart({ externalSelection, setExternalSelection, user
   const [mapCenter, setMapCenter] = useState([-100, 30]);
   const [mapZoom, setMapZoom] = useState(1.2);
 
+  const MIN_ZOOM = 0.8;
+  const MAX_ZOOM = 8;
+
+  const handleZoomIn = () => {
+    setMapZoom((z) => Math.min(MAX_ZOOM, Number((z * 1.35).toFixed(2))));
+  };
+
+  const handleZoomOut = () => {
+    setMapZoom((z) => Math.max(MIN_ZOOM, Number((z / 1.35).toFixed(2))));
+  };
+
+  const handleResetZoom = () => {
+    setMapCenter([-100, 30]);
+    setMapZoom(1.2);
+  };
+
   useEffect(() => {
-    if (userLocation && hubLocations && hubLocations.ports) {
-      const portToFit = hubLocations.ports.find(p => p.selected);
-      
-      if (portToFit && portToFit.geometry && portToFit.geometry.length > 0) {
-        let minLon = 180, maxLon = -180, minLat = 90, maxLat = -90;
-        portToFit.geometry.forEach(([lon, lat]) => {
+    let minLon = 180, maxLon = -180, minLat = 90, maxLat = -90;
+    let hasPoints = false;
+
+    // 1. Include user location
+    if (userLocation && typeof userLocation.lon === 'number' && typeof userLocation.lat === 'number') {
+      const lon = parseFloat(userLocation.lon);
+      const lat = parseFloat(userLocation.lat);
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      hasPoints = true;
+    }
+
+    // 2. Include selected port or all ports
+    if (hubLocations && hubLocations.ports && hubLocations.ports.length > 0) {
+      const portsToFit = hubLocations.ports.some(p => p.selected) ? hubLocations.ports.filter(p => p.selected) : hubLocations.ports;
+      portsToFit.forEach(p => {
+        if (p.geometry && p.geometry.length > 0) {
+          p.geometry.forEach(([lon, lat]) => {
+            if (lon < minLon) minLon = lon;
+            if (lon > maxLon) maxLon = lon;
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+            hasPoints = true;
+          });
+        }
+      });
+    }
+
+    // 3. Include selected route waypoints (e.g. to El Salvador)
+    if (selectedRoute && selectedRoute.waypoints) {
+      selectedRoute.waypoints.forEach(wp => {
+        if (wp.coordinates && wp.coordinates.length === 2) {
+          const [lon, lat] = wp.coordinates;
           if (lon < minLon) minLon = lon;
           if (lon > maxLon) maxLon = lon;
           if (lat < minLat) minLat = lat;
           if (lat > maxLat) maxLat = lat;
-        });
-        
-        // Include user location in bounds just in case
-        if (userLocation.lon < minLon) minLon = parseFloat(userLocation.lon);
-        if (userLocation.lon > maxLon) maxLon = parseFloat(userLocation.lon);
-        if (userLocation.lat < minLat) minLat = parseFloat(userLocation.lat);
-        if (userLocation.lat > maxLat) maxLat = parseFloat(userLocation.lat);
-
-        const centerLon = (minLon + maxLon) / 2;
-        const centerLat = (minLat + maxLat) / 2;
-        
-        const latDiff = maxLat - minLat;
-        const lonDiff = maxLon - minLon;
-        const maxDiff = Math.max(latDiff, lonDiff);
-        
-        let newZoom = 1.2;
-        if (maxDiff > 0) {
-          // Adjust zoom heuristically, add some padding
-          newZoom = Math.min(20, 25 / (maxDiff * 1.2));
-          if (newZoom < 1.2) newZoom = 1.2;
+          hasPoints = true;
         }
-        
-        setMapCenter([centerLon, centerLat]);
-        setMapZoom(newZoom);
-      } else {
-        // Reset to default
-        setMapCenter([-100, 30]);
-        setMapZoom(1.2);
-      }
+      });
     }
-  }, [userLocation, hubLocations]);
+
+    if (hasPoints) {
+      // Calculamos el centro para desplazar el mapa, pero forzamos el zoom a 1.2 (sin zoom)
+      const centerLon = (minLon + maxLon) / 2;
+      const centerLat = (minLat + maxLat) / 2;
+      
+      // Ya no hacemos zoom automático, lo dejamos fijo
+      setMapCenter([centerLon, centerLat]);
+      setMapZoom(1.2);
+    } else {
+      // Reset to default
+      setMapCenter([-100, 30]);
+      setMapZoom(1.2);
+    }
+  }, [userLocation, hubLocations, selectedRoute]);
 
   // Drag logic for detail panel
   const containerRef = React.useRef(null);
@@ -130,7 +178,7 @@ export default function MapChart({ externalSelection, setExternalSelection, user
   };
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/rutas-mapeo-total')
+    fetch('http://localhost:5001/api/rutas-mapeo-total')
       .then(res => res.json())
       .then(data => {
         // Transform API data to grouped map data
@@ -205,7 +253,8 @@ export default function MapChart({ externalSelection, setExternalSelection, user
         descripcion: `Ruta Cotizada: ${externalSelection.originName} → ${externalSelection.destName}`,
         waypoints: [
           { coordinates: externalSelection.originCoords, isPort: true, tipo: 'Origen', nodo: externalSelection.originName },
-          { coordinates: externalSelection.destCoords, isPort: true, tipo: 'Destino', nodo: externalSelection.destName }
+          { coordinates: externalSelection.destCoords, isPort: true, tipo: 'Destino', nodo: externalSelection.destName },
+          { coordinates: [-89.1086, 13.7025], isPort: true, tipo: 'Aduana', nodo: 'Aduana San Bartolo (Terrestre)', isTerrestrial: true }
         ]
       };
       setSelectedRoute(customRoute);
@@ -369,6 +418,8 @@ export default function MapChart({ externalSelection, setExternalSelection, user
         <ZoomableGroup 
           center={mapCenter} 
           zoom={mapZoom} 
+          minZoom={MIN_ZOOM}
+          maxZoom={MAX_ZOOM}
           onMoveEnd={({ coordinates, zoom }) => {
             setMapCenter(coordinates);
             setMapZoom(zoom);
@@ -437,7 +488,8 @@ export default function MapChart({ externalSelection, setExternalSelection, user
                     lines.push({
                       from,
                       to,
-                      isDashed: waypoints[i].isTransshipment
+                      isDashed: waypoints[i].isTransshipment,
+                      isTerrestrial: waypoints[i+1].isTerrestrial
                     });
                   }
                 }
@@ -449,9 +501,9 @@ export default function MapChart({ externalSelection, setExternalSelection, user
                         key={`custom-line-${lIdx}`}
                         from={line.from}
                         to={line.to}
-                        stroke={selectedRoute.color || "#00e5ff"}
-                        strokeWidth={4}
-                        strokeDasharray={line.isDashed ? "5,5" : "none"}
+                        stroke={line.isTerrestrial ? "#00E676" : (selectedRoute.color || "#00e5ff")}
+                        strokeWidth={line.isTerrestrial ? 3 : 4}
+                        strokeDasharray={line.isTerrestrial ? "3,3" : (line.isDashed ? "5,5" : "none")}
                         strokeLinecap="round"
                         style={{ cursor: 'pointer' }}
                         onMouseEnter={(e) => {
@@ -531,7 +583,7 @@ export default function MapChart({ externalSelection, setExternalSelection, user
                             key={`line-${eIdx}-${rIdx}-${lIdx}`}
                             from={line.from}
                             to={line.to}
-                            stroke={line.isTerrestrial ? "#FFC107" : entidad.color}
+                            stroke={line.isTerrestrial ? "#00E676" : entidad.color}
                             strokeWidth={isRoro ? 3 : 2}
                             strokeDasharray={line.isDashed ? (line.isTerrestrial ? "3,3" : "5,5") : "none"}
                             strokeLinecap="round"
@@ -619,7 +671,11 @@ export default function MapChart({ externalSelection, setExternalSelection, user
                     // Si hay uno seleccionado, destacamos solo ese. Si no hay seleccionado, destacamos el primero.
                     const isHighlighted = port.selected || (!hasSelected && index === 0);
                     
-                    const lineColor = isHighlighted ? "#FFC107" : "rgba(255, 193, 7, 0.3)";
+                    let lineColor = isHighlighted ? "#FFC107" : "rgba(255, 193, 7, 0.3)";
+                    if (port.isDirectTerrestrial) {
+                      lineColor = isHighlighted ? "#00E676" : "rgba(0, 230, 118, 0.3)";
+                    }
+                    
                     const strokeWidth = isHighlighted ? 2.5 : 1.5;
                     const pLon = parseFloat(port.lon);
                     const pLat = parseFloat(port.lat);
@@ -661,9 +717,9 @@ export default function MapChart({ externalSelection, setExternalSelection, user
                           />
                         )}
 
-                        {/* Marcador de distancia a la mitad de la ruta (minimalista) */}
+                        {/* Marcador de distancia cerca del puerto (minimalista) */}
                         {(() => {
-                            const midPoint = port.geometry ? port.geometry[Math.floor(port.geometry.length / 2)] : [(uLon + pLon) / 2, (uLat + pLat) / 2];
+                            const midPoint = port.geometry ? port.geometry[Math.floor(port.geometry.length * 0.85)] : [(uLon * 0.15 + pLon * 0.85), (uLat * 0.15 + pLat * 0.85)];
                             return (
                                 <Marker coordinates={midPoint}>
                                   <rect x="-20" y="-10" width="40" height="20" fill={isHighlighted ? "rgba(22, 27, 34, 0.85)" : "rgba(22, 27, 34, 0.4)"} rx="10" />
@@ -710,6 +766,87 @@ export default function MapChart({ externalSelection, setExternalSelection, user
 
         </ZoomableGroup>
       </ComposableMap>
+
+      {/* Controles de Zoom (+ / - / Restablecer) */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '20px',
+          right: '20px',
+          zIndex: 100,
+          display: 'flex',
+          flexDirection: 'column',
+          background: 'var(--panel-bg)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '10px',
+          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.2)',
+          overflow: 'hidden'
+        }}
+      >
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          disabled={mapZoom >= MAX_ZOOM}
+          title="Acercar (+)"
+          aria-label="Acercar mapa"
+          style={{
+            width: '38px',
+            height: '38px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'transparent',
+            border: 'none',
+            borderBottom: '1px solid var(--border-color)',
+            color: 'var(--text-primary)',
+            cursor: mapZoom >= MAX_ZOOM ? 'not-allowed' : 'pointer',
+            opacity: mapZoom >= MAX_ZOOM ? 0.4 : 1
+          }}
+        >
+          <Plus size={18} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          disabled={mapZoom <= MIN_ZOOM}
+          title="Alejar (-)"
+          aria-label="Alejar mapa"
+          style={{
+            width: '38px',
+            height: '38px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'transparent',
+            border: 'none',
+            borderBottom: '1px solid var(--border-color)',
+            color: 'var(--text-primary)',
+            cursor: mapZoom <= MIN_ZOOM ? 'not-allowed' : 'pointer',
+            opacity: mapZoom <= MIN_ZOOM ? 0.4 : 1
+          }}
+        >
+          <Minus size={18} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          onClick={handleResetZoom}
+          title="Restablecer vista"
+          aria-label="Restablecer vista del mapa"
+          style={{
+            width: '38px',
+            height: '34px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'transparent',
+            border: 'none',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer'
+          }}
+        >
+          <RotateCcw size={15} />
+        </button>
+      </div>
 
       {hoverInfo.show && (
         <div style={{

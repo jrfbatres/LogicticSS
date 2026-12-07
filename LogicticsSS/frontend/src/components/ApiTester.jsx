@@ -155,7 +155,7 @@ const ApiTester = () => {
       // Validar JSON
       const parsedRequest = JSON.parse(requestJson);
       
-      let url = 'http://127.0.0.1:5000/api/v1/dynamic/test';
+      let url = 'http://localhost:5001/api/v1/dynamic/test';
       if (testMode === 'STANDARD') {
         url += `/standard/${selectedService}`;
       } else {

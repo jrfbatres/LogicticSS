@@ -10,7 +10,7 @@ const QuoteHistory = () => {
   const fetchQuotes = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:5000/api/v1/quotes/menaje');
+      const response = await fetch('http://localhost:5001/api/v1/quotes/menaje');
       const json = await response.json();
       if (json.success) {
         setQuotes(json.data);
@@ -28,7 +28,7 @@ const QuoteHistory = () => {
 
   const toggleSeguimiento = async (id, currentState) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/v1/quotes/menaje/${id}/seguimiento`, {
+      const response = await fetch(`http://localhost:5001/api/v1/quotes/menaje/${id}/seguimiento`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ seguimiento: !currentState })
@@ -45,7 +45,7 @@ const QuoteHistory = () => {
   const handleDelete = async (id) => {
     if (window.confirm('¿Estás seguro de que deseas ocultar esta cotización? (Podrás restaurarla desde la base de datos)')) {
       try {
-        const response = await fetch(`http://localhost:5000/api/v1/quotes/menaje/${id}`, {
+        const response = await fetch(`http://localhost:5001/api/v1/quotes/menaje/${id}`, {
           method: 'DELETE'
         });
         const json = await response.json();
@@ -61,7 +61,7 @@ const QuoteHistory = () => {
   const handleSaveEdit = async () => {
     setIsSaving(true);
     try {
-      const response = await fetch(`http://localhost:5000/api/v1/quotes/menaje/${editingQuote.id}`, {
+      const response = await fetch(`http://localhost:5001/api/v1/quotes/menaje/${editingQuote.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingQuote)
@@ -184,6 +184,11 @@ const QuoteHistory = () => {
                 Requerimientos
               </div>
               
+              {quote.tipo_contenedor && (
+                <div style={{ fontSize: '0.85rem', marginBottom: '0.5rem', color: 'var(--accent-color)', fontWeight: 500 }}>
+                  <strong>Contenedor Deseado:</strong> {quote.tipo_contenedor === '20 o 40' ? "20' o 40'" : quote.tipo_contenedor + "'"}
+                </div>
+              )}
               {quote.contenedores && (
                 <div style={{ fontSize: '0.85rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
                   <strong>Contenedores:</strong> {quote.contenedores}
@@ -250,6 +255,19 @@ const QuoteHistory = () => {
                 <div>
                   <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Ubicación Actual</label>
                   <input type="text" value={editingQuote.ubicacion_actual || ''} onChange={e => setEditingQuote({...editingQuote, ubicacion_actual: e.target.value})} style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-color)', color: 'var(--text-primary)' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>¿Desea contenedor de 20 o 40?</label>
+                  <select 
+                    value={editingQuote.tipo_contenedor || ''} 
+                    onChange={e => setEditingQuote({...editingQuote, tipo_contenedor: e.target.value})} 
+                    style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--bg-color)', color: 'var(--text-primary)' }}
+                  >
+                    <option value="">Seleccione...</option>
+                    <option value="20">Contenedor de 20'</option>
+                    <option value="40">Contenedor de 40'</option>
+                    <option value="20 o 40">20' o 40' (Indiferente)</option>
+                  </select>
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Contacto Alterno Nombre</label>

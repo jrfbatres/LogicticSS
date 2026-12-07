@@ -12,7 +12,7 @@ const Glossary = () => {
     const fetchGlossary = async () => {
       try {
         // Conectar usando la URL absoluta del backend local
-        const response = await fetch('http://localhost:5000/api/v1/catalogs/glosario');
+        const response = await fetch('http://localhost:5001/api/v1/catalogs/glosario');
         if (!response.ok) {
           throw new Error('Error al cargar el glosario');
         }

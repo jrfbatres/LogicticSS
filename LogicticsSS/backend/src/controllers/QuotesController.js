@@ -6,7 +6,7 @@ exports.saveQuote = async (req, res) => {
       dui, nombre, telefono, zip, ciudad, estado, vehiculos, espacio_solicitado, contenedores,
       estatus_migratorio, ubicacion_actual, contacto_alterno_nombre, contacto_alterno_telefono,
       usa_tercero, nombre_tercero, parentesco_tercero, usa_cuarto, nombre_cuarto, parentesco_cuarto,
-      fecha_cotizacion
+      fecha_cotizacion, tipo_contenedor
     } = req.body;
     
     if (!nombre) {
@@ -17,9 +17,10 @@ exports.saveQuote = async (req, res) => {
       INSERT INTO ssl_cat_cliente_menaje (
         dui, nombre, telefono, zip, ciudad, estado, fecha_cotizacion, vehiculos, espacio_solicitado, contenedores,
         estatus_migratorio, ubicacion_actual, contacto_alterno_nombre, contacto_alterno_telefono,
-        usa_tercero, nombre_tercero, parentesco_tercero, usa_cuarto, nombre_cuarto, parentesco_cuarto
+        usa_tercero, nombre_tercero, parentesco_tercero, usa_cuarto, nombre_cuarto, parentesco_cuarto,
+        tipo_contenedor
       )
-      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($20, CURRENT_TIMESTAMP), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($20, CURRENT_TIMESTAMP), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $21)
       RETURNING id;
     `;
     
@@ -43,7 +44,8 @@ exports.saveQuote = async (req, res) => {
       usa_cuarto,
       nombre_cuarto,
       parentesco_cuarto,
-      fecha_cotizacion
+      fecha_cotizacion,
+      tipo_contenedor
     ];
 
     const result = await pool.query(query, values);
@@ -116,7 +118,8 @@ exports.updateQuote = async (req, res) => {
     const { 
       nombre, telefono, dui, zip, ciudad, estado, fecha_cotizacion,
       estatus_migratorio, ubicacion_actual, contacto_alterno_nombre, contacto_alterno_telefono,
-      usa_tercero, nombre_tercero, parentesco_tercero, usa_cuarto, nombre_cuarto, parentesco_cuarto
+      usa_tercero, nombre_tercero, parentesco_tercero, usa_cuarto, nombre_cuarto, parentesco_cuarto,
+      tipo_contenedor
     } = req.body;
 
     if (!id) return res.status(400).json({ error: 'El ID es obligatorio' });
@@ -128,8 +131,9 @@ exports.updateQuote = async (req, res) => {
         fecha_cotizacion = COALESCE($7, fecha_cotizacion),
         estatus_migratorio = $8, ubicacion_actual = $9, contacto_alterno_nombre = $10, contacto_alterno_telefono = $11,
         usa_tercero = $12, nombre_tercero = $13, parentesco_tercero = $14,
-        usa_cuarto = $15, nombre_cuarto = $16, parentesco_cuarto = $17
-      WHERE id = $18
+        usa_cuarto = $15, nombre_cuarto = $16, parentesco_cuarto = $17,
+        tipo_contenedor = $18
+      WHERE id = $19
       RETURNING *;
     `;
 
@@ -138,6 +142,7 @@ exports.updateQuote = async (req, res) => {
       estatus_migratorio, ubicacion_actual, contacto_alterno_nombre, contacto_alterno_telefono,
       usa_tercero, nombre_tercero, parentesco_tercero,
       usa_cuarto, nombre_cuarto, parentesco_cuarto,
+      tipo_contenedor,
       id
     ];
 

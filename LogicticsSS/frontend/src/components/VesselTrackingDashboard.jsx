@@ -20,7 +20,7 @@ const VesselTrackingDashboard = ({ initialContainer = '' }) => {
 
     try {
       // Using the agnostic alias endpoint requested
-      const response = await fetch(`http://localhost:5000/api/msc/container/${containerNumber}?carrier=MOCK`);
+      const response = await fetch(`http://localhost:5001/api/msc/container/${containerNumber}?carrier=MOCK`);
       const data = await response.json();
 
       if (!response.ok || !data.success) {

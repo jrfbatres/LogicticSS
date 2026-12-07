@@ -6,10 +6,14 @@ const pool = new Pool({
   database: process.env.DB_NAME,
   password: process.env.DB_PASSWORD,
   port: process.env.DB_PORT || 5432,
+  options: '-c search_path="LogicticSS"',
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  keepAlive: true
 });
 
-pool.on('connect', client => {
-  client.query('SET search_path TO "LogicticSS"');
+pool.on('error', (err) => {
+  console.error('[PostgreSQL Pool] Conexión inactiva cerrada o interrumpida (se reconectará automáticamente):', err.message);
 });
 
 module.exports = pool;

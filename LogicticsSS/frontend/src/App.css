@@ -144,3 +144,15 @@
 .agent-input:focus {
   border-color: var(--accent-color);
 }
+
+@media (max-width: 768px) {
+  .app-container {
+    flex-direction: column !important;
+    height: 100vh !important;
+    width: 100vw !important;
+  }
+  .agent-panel {
+    width: 100% !important;
+    border-left: none !important;
+  }
+}

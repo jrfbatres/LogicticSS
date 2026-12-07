@@ -1,28 +1,837 @@
-import React, { useState, useEffect } from 'react';
-import { MapPin, Loader2, CheckCircle2, Building, Map, Car, Plus, Trash2, Box, Ship, ChevronDown, ChevronRight, Anchor, User } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { MapPin, Loader2, CheckCircle2, Building, Map, Car, Plus, Trash2, Box, Ship, ChevronDown, ChevronRight, Anchor, User, Sparkles, Navigation, Maximize2, X, Copy, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import RateCard from './RateCard';
 import QuoteDocumentModal from './QuoteDocumentModal';
+import { EL_SALVADOR_GEO, EL_SALVADOR_DEPARTAMENTOS } from '../data/elSalvadorGeo';
 
-const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
+// Sección "Cliente" oculta por ahora. Cambiar a true para volver a mostrarla.
+const SHOW_CLIENT_SECTION = false;
+// Consultas al webservice de MSC deshabilitadas temporalmente al cotizar.
+const ENABLE_MSC_RATES = false;
+// Búsqueda y visualización de puertos deshabilitadas temporalmente (se habilitarán yardas).
+const ENABLE_PORTS = false;
+// Recargo estándar de grúa cuando el vehículo lleva mercadería/carga adentro (USD).
+const GRUA_RECARGO_CON_CARGA_USD = 50;
+
+const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute, onDestinationChange, mode = 'contenedor' }) => {
+  // Página de Vehículos: sin selector de espacio ni visualizador de contenedor/menaje
+  const isVehicleMode = mode === 'vehiculos';
+  // Margen comercial editable (+/- %) aplicado internamente sobre el flete marítimo (no visible en el detalle/WhatsApp)
+  const [maritimeMarginPct, setMaritimeMarginPct] = useState('15');
+  const maritimeMarkupFactor = 1 + ((parseFloat(maritimeMarginPct) || 0) / 100);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   // === ESTADO DE REFERENCIA ===
   const [vehicleMakes, setVehicleMakes] = useState([]);
   const [fallbackDimensions, setFallbackDimensions] = useState({});
+  const [destinationCountries, setDestinationCountries] = useState([
+    { id: 1, codigo: 'SV', nombre: 'El Salvador', bandera: '🇸🇻', puerto_principal: 'Acajutla (SVAQJ)', latitud: 13.7025, longitud: -89.1086 },
+    { id: 2, codigo: 'GT', nombre: 'Guatemala', bandera: '🇬🇹', puerto_principal: 'Santo Tomás de Castilla (GTSTC)', latitud: 14.6349, longitud: -90.5069 }
+  ]);
+  const [selectedDestCountry, setSelectedDestCountry] = useState(null); // Sin selección por defecto en Vehículos
+
+  // === DESTINO PARA CONTENEDORES (El Salvador, Ciudad de Guatemala, Puerto Barrios) ===
+  const CONTAINER_DESTINATIONS = [
+    { codigo: 'SV', nombre: 'El Salvador', corto: 'El Salvador' },
+    { codigo: 'GT_CITY', nombre: 'Ciudad de Guatemala', corto: 'Ciudad de Guatemala' },
+    { codigo: 'GT_PB', nombre: 'Puerto Barrios, Guatemala', corto: 'Puerto Barrios, GT' }
+  ];
+  const [containerDestCode, setContainerDestCode] = useState(''); // '', 'SV', 'GT_CITY', 'GT_PB'
+  const selectedContainerDestObj = CONTAINER_DESTINATIONS.find((d) => d.codigo === containerDestCode) || null;
+
+  useEffect(() => {
+    if (typeof onDestinationChange === 'function') {
+      const activeDest = isVehicleMode ? (selectedDestCountry?.codigo || '') : containerDestCode;
+      onDestinationChange(activeDest);
+    }
+  }, [isVehicleMode, selectedDestCountry, containerDestCode, onDestinationChange]);
+  const [svDepartamento, setSvDepartamento] = useState('');
+  const [svMunicipio, setSvMunicipio] = useState('');
+  const [svDistrito, setSvDistrito] = useState('');
+  const [svAduanaRoute, setSvAduanaRoute] = useState(null);
+  const [loadingSvRoute, setLoadingSvRoute] = useState(false);
+  const [fleteTerrestreSv, setFleteTerrestreSv] = useState([
+    { km_min: 0, km_max: null, tarifa_base_usd: 110, precio_por_km_usd: 2, margen_porcentaje: 20, tarifa_minima_usd: 120 }
+  ]);
+
+  useEffect(() => {
+    if (isVehicleMode || containerDestCode !== 'SV' || !svDepartamento || !svMunicipio || !svDistrito) {
+      setSvAduanaRoute(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingSvRoute(true);
+    setSvAduanaRoute(null);
+    const params = new URLSearchParams({
+      departamento: svDepartamento,
+      municipio: svMunicipio,
+      distrito: svDistrito
+    });
+    fetch(`http://localhost:5001/api/v1/routes/aduana-san-bartolo?${params.toString()}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data && data.success) {
+          setSvAduanaRoute(data);
+        }
+      })
+      .catch((err) => console.error('Error calculando ruta desde Aduana San Bartolo:', err))
+      .finally(() => {
+        if (!cancelled) setLoadingSvRoute(false);
+      });
+    return () => { cancelled = true; };
+  }, [isVehicleMode, containerDestCode, svDepartamento, svMunicipio, svDistrito]);
+
+  // === ESTADO DE ESPACIO DE CONTENEDOR (pallet, 10 pies, 20 pies, 40 pies) ===
+  const [containerSize, setContainerSize] = useState(null); // Sin selección por defecto
+  const [palletCount, setPalletCount] = useState(1); // Cantidad de pallets cuando se elige 'pallet'
+  const [containerStep, setContainerStep] = useState(1); // Pasos en Contenedores: 1=Ubicación, 2=Espacio, 3=Vehículo, 4=Cotizar
+  const [isAutoAssigned40, setIsAutoAssigned40] = useState(false);
+  const [yardQuoteResults, setYardQuoteResults] = useState(null);
+  const [selectedYardQuote, setSelectedYardQuote] = useState(null);
+  const [quotePopupTab, setQuotePopupTab] = useState('resumen'); // 'resumen' | 'detalle'
+  const [copyImageStatus, setCopyImageStatus] = useState('idle'); // 'idle' | 'copying' | 'copied' | 'downloaded'
+
+  // Helper compartido para alinear rubros en tabla comparativa (Sin carga vs Con carga)
+  const buildComparativeSections = (sinSecciones = [], conSecciones = []) => {
+    const sinMapBySec = Object.create(null);
+    for (const s of sinSecciones) {
+      const m = Object.create(null);
+      for (const r of (s.rubros || [])) {
+        m[r.concepto] = r.monto;
+      }
+      sinMapBySec[s.titulo] = { map: m, sub: (s.rubros || []).reduce((a, r) => a + r.monto, 0) };
+    }
+    return conSecciones.map((sec) => {
+      const sinInfo = sinMapBySec[sec.titulo] || { map: Object.create(null), sub: 0 };
+      const subCon = (sec.rubros || []).reduce((a, r) => a + r.monto, 0);
+      return {
+        titulo: sec.titulo,
+        subSin: sinInfo.sub,
+        subCon,
+        rubros: (sec.rubros || []).map((r) => ({
+          concepto: r.concepto,
+          nota: r.nota,
+          montoSin: Object.prototype.hasOwnProperty.call(sinInfo.map, r.concepto) ? sinInfo.map[r.concepto] : null,
+          montoCon: r.monto
+        }))
+      };
+    });
+  };
+
+  // Genera una imagen PNG nítida (2x) del detalle de cotización y la copia al portapapeles para pegar en WhatsApp
+  const handleCopyQuoteImage = async (quote) => {
+    if (!quote || !quote.desglose) return;
+    setCopyImageStatus('copying');
+    try {
+      const isComparative = Boolean(quote.esSoloVehiculos && quote.sinCarga && quote.conCarga);
+      const W = isComparative ? 700 : 640;
+      const PAD = 28;
+      const INNER_W = W - PAD * 2;
+      const FONT = 'Segoe UI, Inter, system-ui, -apple-system, sans-serif';
+
+      // Helper para dividir texto largo en varias líneas
+      const measureCanvas = document.createElement('canvas');
+      const mCtx = measureCanvas.getContext('2d');
+      const wrapLines = (text, maxW, font) => {
+        mCtx.font = font;
+        const words = String(text).split(' ');
+        const lines = [];
+        let line = '';
+        for (const w of words) {
+          const test = line ? `${line} ${w}` : w;
+          if (mCtx.measureText(test).width > maxW && line) {
+            lines.push(line);
+            line = w;
+          } else {
+            line = test;
+          }
+        }
+        if (line) lines.push(line);
+        return lines;
+      };
+
+      const fmt = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      // Cargar logo de San Salvador Logistics (opcional si existe)
+      let logoImg = null;
+      try {
+        logoImg = await new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = '/logo-sansalvador-logistics.jpg';
+        });
+      } catch {
+        logoImg = null;
+      }
+
+      // Calcular altura total dinámicamente
+      let totalH = PAD;
+      const logoH = logoImg ? 78 : 0;
+      if (logoImg) totalH += logoH + 16;
+      totalH += isComparative ? 94 : 68; // título + subtítulo + operado por + divisor (+ cabecera de columnas)
+
+      const compSections = isComparative
+        ? buildComparativeSections(quote.sinCarga.secciones, quote.conCarga.secciones)
+        : null;
+
+      const textColMaxW = isComparative ? INNER_W - 235 : INNER_W - 140;
+      const sectionLayouts = (isComparative ? compSections : quote.desglose).map((sec) => {
+        let secH = 44; // header de sección
+        const rubroLayouts = sec.rubros.map((r) => {
+          const conceptoLines = wrapLines(r.concepto, textColMaxW, `400 13.5px ${FONT}`);
+          const notaLines = r.nota ? wrapLines(`* ${r.nota}`, textColMaxW, `italic 11.5px ${FONT}`) : [];
+          const h = conceptoLines.length * 19 + (notaLines.length ? notaLines.length * 15 + 3 : 0) + 10;
+          secH += h;
+          return { ...r, conceptoLines, notaLines, h };
+        });
+        secH += 10;
+        totalH += secH + 14;
+        return { ...sec, rubroLayouts, secH };
+      });
+
+      const gruaUsd = Number(quote.grua_usd || 0);
+      const hasGrua = isComparative && gruaUsd > 0;
+      const totalBoxH = hasGrua ? 132 : 74;
+      totalH += totalBoxH + PAD; // bloque TOTAL ESTIMADO + margen inferior
+      const hasVehDisclaimer = Boolean(quote.esSoloVehiculos || quote.conVehiculo);
+      const disclaimerItems = hasVehDisclaimer
+        ? [
+            '• No incluye grúa a la yarda (se cotiza por aparte).',
+            '• Medidas estimadas (defensas o accesorios pueden variar el precio).',
+            '• Contrato requiere título y 4 fotos (frente, ambos lados y atrás).'
+          ]
+        : ['• No incluye transporte ni grúa a la yarda (se cotiza por aparte).'];
+      const disclaimerLines = disclaimerItems.flatMap((t) => wrapLines(t, INNER_W - 24, `400 11.5px ${FONT}`));
+      const disclaimerBoxH = disclaimerLines.length * 16 + 20;
+      totalH += disclaimerBoxH + 12;
+
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = W * scale;
+      canvas.height = totalH * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      const roundRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      };
+
+      // Fondo general limpio
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, W, totalH);
+
+      let y = PAD;
+
+      // Logo superior
+      if (logoImg) {
+        const aspect = logoImg.width / logoImg.height;
+        const drawH = logoH;
+        const drawW = Math.min(INNER_W, drawH * aspect);
+        const drawX = (W - drawW) / 2;
+        ctx.save();
+        roundRect(drawX, y, drawW, drawH, 10);
+        ctx.clip();
+        ctx.drawImage(logoImg, drawX, y, drawW, drawH);
+        ctx.restore();
+        y += logoH + 16;
+      }
+
+      // Encabezado
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `800 20px ${FONT}`;
+      ctx.fillText('Detalle de Cotización', PAD, y + 18);
+
+      const tipoLabel = quote.esSoloVehiculos
+        ? `${quote.cantidadVehiculos} Vehículo${quote.cantidadVehiculos === 1 ? '' : 's'} en Contenedor`
+        : `${quote.tipo === 'pallet' ? 'Pallet' : (quote.tipo === '40_nor' ? "Contenedor 40' NOR" : `Contenedor ${quote.tipo} Pies`)}${quote.conVehiculo ? ' + Vehículo' : ''}`;
+      ctx.fillStyle = '#475569';
+      ctx.font = `600 13.5px ${FONT}`;
+      ctx.fillText(`Salida desde ${quote.ubicacion}${quote.destinoPais ? ` → ${quote.destinoPais}` : ''} · ${tipoLabel}`, PAD, y + 38);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = `400 11px ${FONT}`;
+      ctx.fillText(`Operado por ${quote.proveedor}`, PAD, y + 54);
+
+      y += 66;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(PAD, y);
+      ctx.lineTo(W - PAD, y);
+      ctx.stroke();
+      y += 14;
+
+      const colConX = W - PAD - 16;
+      const colSinX = W - PAD - 126;
+
+      if (isComparative) {
+        ctx.fillStyle = '#475569';
+        ctx.font = `800 12px ${FONT}`;
+        ctx.fillText('CONCEPTO', PAD + 16, y + 12);
+        ctx.textAlign = 'right';
+        ctx.fillText('SIN CARGA', colSinX, y + 12);
+        ctx.fillStyle = '#15803d';
+        ctx.fillText('CON CARGA', colConX, y + 12);
+        ctx.textAlign = 'left';
+        y += 26;
+      }
+
+      // Secciones
+      for (const sec of sectionLayouts) {
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        roundRect(PAD, y, INNER_W, sec.secH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Header de sección
+        ctx.fillStyle = '#2563eb';
+        ctx.font = `800 12.5px ${FONT}`;
+        ctx.fillText(sec.titulo.toUpperCase(), PAD + 16, y + 24);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 13.5px ${FONT}`;
+        ctx.textAlign = 'right';
+        if (isComparative) {
+          ctx.fillText(fmt(sec.subSin), colSinX, y + 24);
+          ctx.fillText(fmt(sec.subCon), colConX, y + 24);
+        } else {
+          const sub = sec.rubros.reduce((acc, r) => acc + r.monto, 0);
+          ctx.fillText(fmt(sub), colConX, y + 24);
+        }
+        ctx.textAlign = 'left';
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(PAD + 16, y + 34);
+        ctx.lineTo(W - PAD - 16, y + 34);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        let ry = y + 52;
+        for (const r of sec.rubroLayouts) {
+          ctx.fillStyle = '#1e293b';
+          ctx.font = `400 13.5px ${FONT}`;
+          r.conceptoLines.forEach((ln, idx) => {
+            ctx.fillText(ln, PAD + 16, ry + idx * 19);
+          });
+
+          ctx.textAlign = 'right';
+          ctx.font = `400 13.5px ${FONT}`;
+          if (isComparative) {
+            ctx.fillStyle = r.montoSin !== null ? '#1e293b' : '#94a3b8';
+            ctx.fillText(r.montoSin !== null ? fmt(r.montoSin) : '—', colSinX, ry);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillText(fmt(r.montoCon), colConX, ry);
+          } else {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillText(fmt(r.monto), colConX, ry);
+          }
+          ctx.textAlign = 'left';
+
+          let nextY = ry + r.conceptoLines.length * 19;
+          if (r.notaLines.length > 0) {
+            ctx.fillStyle = '#64748b';
+            ctx.font = `italic 11.5px ${FONT}`;
+            r.notaLines.forEach((ln, idx) => {
+              ctx.fillText(ln, PAD + 16, nextY + idx * 15);
+            });
+            nextY += r.notaLines.length * 15 + 3;
+          }
+          ry = nextY + 10;
+        }
+
+        y += sec.secH + 14;
+      }
+
+      // Divisor y TOTAL ESTIMADO
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(PAD, y + 4);
+      ctx.lineTo(W - PAD, y + 4);
+      ctx.stroke();
+
+      if (hasGrua) {
+        const gruaConCargaUsd = gruaUsd + GRUA_RECARGO_CON_CARGA_USD;
+        const distKm = quote.distance_miles != null ? Math.round(Number(quote.distance_miles) * 1.60934) : null;
+        const origenTxt = quote.origenCliente || 'tu dirección';
+
+        // Opción 1 (arriba, la más económica): Cliente entregando en yarda
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 13.5px ${FONT}`;
+        ctx.fillText('OPCIÓN 1 — CLIENTE ENTREGANDO EN YARDA', PAD, y + 30);
+        ctx.fillStyle = '#64748b';
+        ctx.font = `400 11px ${FONT}`;
+        ctx.fillText(`Entregas tu vehículo en yarda (${quote.ubicacion})`, PAD, y + 46);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#64748b';
+        ctx.font = `700 10.5px ${FONT}`;
+        ctx.fillText('SIN CARGA', colSinX, y + 22);
+        ctx.fillStyle = '#15803d';
+        ctx.fillText('CON CARGA', colConX, y + 22);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 17px ${FONT}`;
+        ctx.fillText(fmt(quote.sinCarga.total), colSinX, y + 44);
+        ctx.fillStyle = '#16a34a';
+        ctx.fillText(fmt(quote.conCarga.total), colConX, y + 44);
+        ctx.textAlign = 'left';
+
+        // Separador suave
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(PAD, y + 60);
+        ctx.lineTo(W - PAD, y + 60);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Opción 2 (abajo): Servicio completo recogiendo en casa
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 13.5px ${FONT}`;
+        ctx.fillText('OPCIÓN 2 — SERVICIO COMPLETO', PAD, y + 82);
+        ctx.fillStyle = '#64748b';
+        ctx.font = `400 11px ${FONT}`;
+        ctx.fillText(`Recogemos tu vehículo en tu casa (${origenTxt})`, PAD, y + 98);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 16px ${FONT}`;
+        ctx.fillText(fmt(quote.sinCarga.total + gruaUsd), colSinX, y + 88);
+        ctx.fillStyle = '#15803d';
+        ctx.fillText(fmt(quote.conCarga.total + gruaConCargaUsd), colConX, y + 88);
+        ctx.textAlign = 'left';
+
+        if (distKm !== null) {
+          ctx.fillStyle = '#1d4ed8';
+          ctx.font = `600 11.5px ${FONT}`;
+          ctx.fillText(
+            `Distancia hasta yarda (${quote.ubicacion}): ${distKm.toLocaleString('en-US')} km${quote.duration_formatted ? ` · ${quote.duration_formatted}` : ''}`,
+            PAD,
+            y + 118
+          );
+        }
+      } else {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 16px ${FONT}`;
+        ctx.fillText('TOTAL ESTIMADO', PAD, y + 34);
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = `400 12px ${FONT}`;
+        ctx.fillText('Todos los cargos incluidos (USD)', PAD, y + 52);
+
+        ctx.textAlign = 'right';
+        if (isComparative) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = `700 11px ${FONT}`;
+          ctx.fillText('SIN CARGA', colSinX, y + 24);
+          ctx.fillStyle = '#15803d';
+          ctx.fillText('CON CARGA', colConX, y + 24);
+
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `900 19px ${FONT}`;
+          ctx.fillText(fmt(quote.sinCarga.total), colSinX, y + 48);
+          ctx.fillStyle = '#16a34a';
+          ctx.fillText(fmt(quote.conCarga.total), colConX, y + 48);
+        } else {
+          ctx.fillStyle = '#16a34a';
+          ctx.font = `900 26px ${FONT}`;
+          ctx.fillText(fmt(quote.precio_total_usd), W - PAD, y + 44);
+        }
+        ctx.textAlign = 'left';
+      }
+
+      if (disclaimerLines.length > 0) {
+        const dy = y + totalBoxH - 4;
+        ctx.fillStyle = '#fffbeb';
+        ctx.strokeStyle = '#fcd34d';
+        ctx.lineWidth = 1;
+        roundRect(PAD, dy, INNER_W, disclaimerBoxH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#92400e';
+        ctx.font = `400 11.5px ${FONT}`;
+        disclaimerLines.forEach((ln, idx) => {
+          ctx.fillText(ln, PAD + 12, dy + 20 + idx * 16);
+        });
+      }
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('No se pudo generar la imagen');
+
+      // Intentar copiar al portapapeles (listo para Ctrl+V en WhatsApp)
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+          setCopyImageStatus('copied');
+          setTimeout(() => setCopyImageStatus('idle'), 3000);
+          return;
+        } catch (clipErr) {
+          console.warn('Clipboard image write failed, falling back to download:', clipErr);
+        }
+      }
+
+      // Fallback: descargar PNG automáticamente
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cotizacion-${(quote.yarda || 'contenedor').toLowerCase().replace(/\s+/g, '-')}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setCopyImageStatus('downloaded');
+      setTimeout(() => setCopyImageStatus('idle'), 3000);
+    } catch (err) {
+      console.error('Error copiando imagen de cotización:', err);
+      setCopyImageStatus('idle');
+    }
+  };
+
+  // Genera una imagen PNG comercial (2x) estilo flyer "Importa tu Vehículo desde USA" para WhatsApp
+  const handleCopyCommercialImage = async (quote) => {
+    if (!quote || !quote.sinCarga || !quote.conCarga) return;
+    setCopyImageStatus('copying');
+    try {
+      const W = 760;
+      const H = 810;
+      const PAD = 34;
+      const FONT = 'Segoe UI, Inter, system-ui, -apple-system, sans-serif';
+      const fmt = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const precioFrio = Number(quote.sinCarga.total);
+      const menajeExtra = Number((Number(quote.conCarga.total) - precioFrio).toFixed(2));
+      const gruaUsd = Number(quote.grua_usd || 0);
+      const esSV = !quote.destinoPais || String(quote.destinoPais).toLowerCase().includes('salvador');
+
+      let logoImg = null;
+      try {
+        logoImg = await new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = '/logo-sansalvador-logistics.jpg';
+        });
+      } catch {
+        logoImg = null;
+      }
+
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = W * scale;
+      canvas.height = H * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      const roundRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      };
+
+      // Fondo blanco limpio
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      // 1) Cabecera: Logo | Importa tu Vehículo desde USA
+      if (logoImg) {
+        const drawH = 68;
+        const drawW = Math.min(310, drawH * (logoImg.width / logoImg.height));
+        ctx.save();
+        roundRect(PAD, 24, drawW, drawH, 8);
+        ctx.clip();
+        ctx.drawImage(logoImg, PAD, 24, drawW, drawH);
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(395, 24);
+      ctx.lineTo(395, 92);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `800 28px ${FONT}`;
+      ctx.fillText('Importa tu Vehículo', 416, 54);
+      ctx.fillText('desde USA', 416, 86);
+
+      // 2) Precio gigante (total frío sin grúa ni menaje) + trazo rojo curvo
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `900 84px ${FONT}`;
+      ctx.fillText(fmt(precioFrio), W / 2, 184);
+
+      // Trazo rojo curvo debajo del precio
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 80, 200);
+      ctx.quadraticCurveTo(W / 2 + 30, 186, W / 2 + 130, 198);
+      ctx.stroke();
+
+      // 3) Subtítulo + pill verde Exoneración de impuestos
+      ctx.fillStyle = '#1e293b';
+      ctx.font = `600 19px ${FONT}`;
+      ctx.fillText(
+        esSV
+          ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
+          : `Importación de vehículo hacia ${quote.destinoPais}`,
+        W / 2,
+        232
+      );
+
+      if (esSV) {
+        const pillW = 340;
+        const pillH = 38;
+        const pillX = (W - pillW) / 2;
+        const pillY = 248;
+        ctx.fillStyle = '#dcfce7';
+        roundRect(pillX, pillY, pillW, pillH, 19);
+        ctx.fill();
+
+        // Check verde circular
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.arc(pillX + 26, pillY + 19, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(pillX + 20, pillY + 19);
+        ctx.lineTo(pillX + 24.5, pillY + 23.5);
+        ctx.lineTo(pillX + 32, pillY + 14.5);
+        ctx.stroke();
+
+        ctx.fillStyle = '#14532d';
+        ctx.font = `800 20px ${FONT}`;
+        ctx.textAlign = 'left';
+        ctx.fillText('Exoneración de impuestos', pillX + 48, pillY + 26);
+      }
+
+      // 4) 5 filas de beneficios
+      const beneficios = [
+        { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta ${quote.destinoPais || 'El Salvador'}.` },
+        { icon: '🚚', titulo: `Desde tu puerta en USA hasta ${quote.destinoPais || 'El Salvador'}`, desc: 'Coordinamos todo el proceso logístico.' },
+        { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
+        { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
+        { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
+      ];
+
+      let by = 312;
+      ctx.textAlign = 'left';
+      for (let i = 0; i < beneficios.length; i++) {
+        const b = beneficios[i];
+        ctx.font = `36px ${FONT}`;
+        ctx.fillText(b.icon, 92, by + 34);
+
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(165, by + 2);
+        ctx.lineTo(165, by + 48);
+        ctx.stroke();
+
+        if (b.highlight) {
+          ctx.fillStyle = '#dbeafe';
+          roundRect(184, by - 2, 232, 30, 12);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#0a1931';
+        ctx.font = `800 21px ${FONT}`;
+        ctx.fillText(b.titulo, 194, by + 21);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = `500 16px ${FONT}`;
+        ctx.fillText(b.desc, 194, by + 44);
+
+        if (i < beneficios.length - 1) {
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(PAD, by + 58);
+          ctx.lineTo(W - PAD, by + 58);
+          ctx.stroke();
+        }
+        by += 70;
+      }
+
+      // 5) Caja inferior: Opciones adicionales
+      const boxY = 674;
+      const boxH = 104;
+      ctx.fillStyle = '#f1f5f9';
+      roundRect(PAD, boxY, W - PAD * 2, boxH, 18);
+      ctx.fill();
+
+      // Col 1: Opciones adicionales
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `800 17px ${FONT}`;
+      ctx.fillText('Opciones adicionales', PAD + 22, boxY + 46);
+      ctx.fillStyle = '#475569';
+      ctx.font = `500 14.5px ${FONT}`;
+      ctx.fillText('(según su necesidad)', PAD + 22, boxY + 68);
+
+      // Divisores verticales
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(252, boxY + 20);
+      ctx.lineTo(252, boxY + boxH - 20);
+      ctx.moveTo(492, boxY + 20);
+      ctx.lineTo(492, boxY + boxH - 20);
+      ctx.stroke();
+
+      // Col 2: Menaje dentro del vehículo
+      ctx.font = `24px ${FONT}`;
+      ctx.fillText('📦', 268, boxY + 44);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 14.5px ${FONT}`;
+      ctx.fillText('Menaje dentro', 302, boxY + 34);
+      ctx.fillText('del vehículo (carga)', 302, boxY + 52);
+      ctx.fillStyle = '#2563eb';
+      ctx.font = `900 22px ${FONT}`;
+      ctx.fillText(`+ ${fmt(menajeExtra)}`, 302, boxY + 82);
+
+      // Col 3: Recolección a domicilio en USA
+      ctx.font = `24px ${FONT}`;
+      ctx.fillText('🛻', 506, boxY + 44);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 14.5px ${FONT}`;
+      ctx.fillText('Recolección a', 540, boxY + 34);
+      ctx.fillText('domicilio en USA', 540, boxY + 52);
+      ctx.fillStyle = '#2563eb';
+      ctx.font = `900 20px ${FONT}`;
+      ctx.fillText(gruaUsd > 0 ? `Desde + ${fmt(gruaUsd)}` : 'Por cotizar', 540, boxY + 82);
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('No se pudo generar la imagen comercial');
+
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+          setCopyImageStatus('copied');
+          setTimeout(() => setCopyImageStatus('idle'), 3000);
+          return;
+        } catch (clipErr) {
+          console.warn('Clipboard write falló, descargando imagen:', clipErr);
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cotizacion-comercial-${(quote.yarda || 'vehiculo').toLowerCase().replace(/\s+/g, '-')}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setCopyImageStatus('downloaded');
+      setTimeout(() => setCopyImageStatus('idle'), 3000);
+    } catch (err) {
+      console.error('Error copiando imagen comercial:', err);
+      setCopyImageStatus('idle');
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedYardQuote) return;
+    const onKey = (e) => { if (e.key === 'Escape') setSelectedYardQuote(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedYardQuote]);
+  const [cargosConfig, setCargosConfig] = useState({
+    aduana_menaje: 18,
+    aduana_vehiculo: 18,
+    aduana_descarga: 70,
+    aduana_descarga_vehiculo_contenedor: 100,
+    aduana_tramite_vehiculo: 60,
+    aduana_tramite_menaje: 55,
+    aduana_conteo_menaje: 20,
+    aduana_multa_mala_declaracion: 50,
+    aduana_gestion_mercaderia_vehiculo: 60,
+    placas_emision_gases: 20,
+    placas_experticia_estandar: 20,
+    placas_experticia_grande: 25,
+    placas_costo: 88.02,
+    servicio_solo_contenedor: 450,
+    servicio_contenedor_10: 300,
+    servicio_contenedor_20: 375,
+    servicio_contenedor_40: 450,
+    servicio_pallet_unidad: 75,
+    servicio_pallet_minimo: 150,
+    servicio_solo_vehiculo: 650,
+    servicio_dos_vehiculos: 900,
+    servicio_menaje_y_vehiculo: 750
+  });
+
+  // === POPUP DE ZOOM DEL VISUALIZADOR ===
+  const [isVisualizerZoomed, setIsVisualizerZoomed] = useState(false);
+  useEffect(() => {
+    if (!isVisualizerZoomed) return;
+    const onKey = (e) => { if (e.key === 'Escape') setIsVisualizerZoomed(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isVisualizerZoomed]);
+
+  // Cargar países destino habilitados para vehículos desde PostgreSQL
+  useEffect(() => {
+    fetch('http://localhost:5001/api/v1/proveedores-yardas/paises-destino')
+      .then((r) => r.json())
+      .then((json) => {
+        if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+          setDestinationCountries(json.data);
+        }
+      })
+      .catch((err) => console.error('Error cargando países destino:', err));
+  }, []);
 
   useEffect(() => {
     // Fetch initial static data from backend
     Promise.all([
-      fetch('http://localhost:5000/api/v1/catalogs/vehicles/makes').then(r => r.json()),
-      fetch('http://localhost:5000/api/v1/catalogs/vehicles/fallback-dimensions').then(r => r.json())
+      fetch('http://localhost:5001/api/v1/catalogs/vehicles/makes').then(r => r.json()),
+      fetch('http://localhost:5001/api/v1/catalogs/vehicles/fallback-dimensions').then(r => r.json())
     ])
-    .then(([makes, dimensions]) => {
-      if (Array.isArray(makes)) {
-        setVehicleMakes(makes);
-      }
-      if (dimensions && typeof dimensions === 'object') {
-        setFallbackDimensions(dimensions);
-      }
-    })
-    .catch(console.error);
+      .then(([makes, dimensions]) => {
+        if (Array.isArray(makes)) {
+          // Quitar marcas repetidas (sin distinguir mayúsculas/espacios) y ordenar alfabéticamente
+          const seen = new Set();
+          const uniqueMakes = makes
+            .filter(m => m && typeof m.name === 'string' && m.name.trim())
+            .filter(m => {
+              const key = m.name.trim().toLowerCase();
+              if (seen.has(key)) return false;
+              seen.add(key);
+              return true;
+            })
+            .map(m => ({ ...m, name: m.name.trim() }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+          setVehicleMakes(uniqueMakes);
+        }
+        if (dimensions && typeof dimensions === 'object') {
+          setFallbackDimensions(dimensions);
+        }
+      })
+      .catch(console.error);
   }, []);
 
   // Buscador del Plan B (ahora lee del estado bajado de BD)
@@ -46,11 +855,480 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
   const [possibleStates, setPossibleStates] = useState([]);
   const [closestPorts, setClosestPorts] = useState([]);
   const [loadingPorts, setLoadingPorts] = useState(false);
+  const [landRoute, setLandRoute] = useState(null);
+  const [loadingLandRoute, setLoadingLandRoute] = useState(false);
+  const [originCoords, setOriginCoords] = useState(null);
 
   // === ESTADO DE VEHÍCULOS ===
   const [vehicles, setVehicles] = useState([]);
+  const [gruaAYardaUsd, setGruaAYardaUsd] = useState('');
   const [editingVehicleId, setEditingVehicleId] = useState(null);
   const [backupVehicle, setBackupVehicle] = useState(null);
+
+  // Regla de Negocio: Si se agrega un vehículo a contenedores, se calcula automáticamente 40 pies
+  const hasVehicle = vehicles.length > 0 && vehicles.some(v => v.tipoBase === 'Vehículo' || v.tipoBase === 'Camión');
+
+  // Filtrar yardas: muestra siempre la más cercana y todas las demás cuya distancia no supere en más de 30% a la más cercana.
+  const filtrarYardasViables = (lista) => {
+    const sorted = [...lista].sort((a, b) => (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999));
+    if (sorted.length === 0) return [];
+    const dMin = sorted[0].distance_miles;
+    if (dMin === null || dMin === undefined) return [sorted[0]];
+    const maxDist = dMin * 1.30;
+    return sorted.filter((y, idx) =>
+      idx === 0 || (y.distance_miles !== null && y.distance_miles !== undefined && y.distance_miles <= maxDist)
+    );
+  };
+
+  // Experticia ($20 estándar o $25 según tamaño/marca grande o de lujo)
+  const calcularExperticiaVehiculo = (v, cfg) => {
+    const largo = parseFloat(v?.largo) || 0;
+    const alto = parseFloat(v?.alto) || 0;
+    const marca = (v?.marca || '').toLowerCase();
+    const marcasEspeciales = ['bmw', 'mercedes', 'audi', 'lexus', 'porsche', 'land rover', 'cadillac', 'lincoln', 'infiniti', 'acura', 'volvo', 'jaguar', 'ram', 'gmc'];
+    const esGrandeOMarca = v?.tipoBase === 'Camión' || alto > 1.80 || largo > 5.2 || marcasEspeciales.some(m => marca.includes(m));
+    return esGrandeOMarca ? (cfg.placas_experticia_grande ?? 25) : (cfg.placas_experticia_estandar ?? 20);
+  };
+
+  // Desglose completo + Precio total TODO INCLUIDO (Flete + BL + Descarga + Aduana + Placas si aplica + Nuestros Servicios)
+  const calcularDesgloseYarda = (yarda, tipoActivo, cfgOverride = null) => {
+    if (!yarda || !tipoActivo) return null;
+    const cfg = cfgOverride || cargosConfig;
+    const destCod = containerDestCode || 'SV';
+    const bl = Number(yarda.cargo_bl_usd ?? 25);
+
+    let flete = null;
+    let fleteNota = null;
+    let descarga = 0;
+    let labelTipo = tipoActivo === 'pallet'
+      ? `${palletCount} Pallet${palletCount === 1 ? '' : 's'}`
+      : (tipoActivo === '40_nor'
+          ? "Contenedor de 40' NOR"
+          : `Contenedor de ${tipoActivo} Pies`);
+
+    if (tipoActivo === 'pallet') {
+      // Lookup exacto por tabla de pallets (sin fórmula lineal; NULL = pendiente; nunca usar SV para GT)
+      const reglas = yarda.tarifas_pallets_por_destino && yarda.tarifas_pallets_por_destino[destCod];
+      if (!Array.isArray(reglas) || reglas.length === 0) return null;
+      const regla = reglas.find(
+        (r) => r.habilitado !== false && palletCount >= r.cantidad_min && (r.cantidad_max === null || palletCount <= r.cantidad_max)
+      );
+      if (!regla || regla.precio_usd === null || regla.precio_usd === undefined) return null;
+      flete = regla.tipo_calculo === 'POR_PALLET'
+        ? Number((Number(regla.precio_usd) * palletCount).toFixed(2))
+        : Number(regla.precio_usd);
+      if (regla.pendiente_confirmacion) {
+        fleteNota = regla.notas || 'Tarifa provisional pendiente de confirmación con el proveedor.';
+      }
+      descarga = 0;
+    } else {
+      const tarifasDest = yarda.tarifas_por_destino
+        ? yarda.tarifas_por_destino[destCod]
+        : (destCod === 'SV' ? yarda.tarifas : null);
+      const tarifa = tarifasDest && tarifasDest[tipoActivo];
+      if (!tarifa || tarifa.habilitado === false || tarifa.precio_usd === null || tarifa.precio_usd === undefined) {
+        return null;
+      }
+      flete = Number(tarifa.precio_usd);
+      descarga = tarifa.descarga_usd !== null && tarifa.descarga_usd !== undefined
+        ? Number(tarifa.descarga_usd)
+        : (destCod === 'SV'
+            ? (tipoActivo === '40' ? 300 : (tipoActivo === '20' ? 200 : (tipoActivo === '10' ? 175 : 0)))
+            : 0);
+    }
+
+    const fleteConMargen = Number((flete * maritimeMarkupFactor).toFixed(2));
+    const transporteRubros = [
+      { concepto: `Flete marítimo (${labelTipo})`, monto: fleteConMargen, ...(fleteNota ? { nota: fleteNota } : {}) },
+      { concepto: 'Cargo de BL', monto: bl }
+    ];
+    if (descarga > 0) {
+      transporteRubros.push({ concepto: `Descarga (${labelTipo})`, monto: descarga });
+    }
+    if (!isVehicleMode && destCod === 'SV' && svAduanaRoute && svAduanaRoute.distance_km !== null && svAduanaRoute.distance_km !== undefined) {
+      const km = Number(svAduanaRoute.distance_km);
+      const catalogo = Array.isArray(fleteTerrestreSv) && fleteTerrestreSv.length > 0
+        ? fleteTerrestreSv
+        : [{ km_min: 0, km_max: null, tarifa_base_usd: 110, precio_por_km_usd: 2, margen_porcentaje: 20, tarifa_minima_usd: 120 }];
+      const reglaFlete = catalogo.find(
+        (r) => km >= Number(r.km_min || 0)
+          && (r.km_max === null || r.km_max === undefined || km <= Number(r.km_max))
+          && (!r.tipo_contenedor || r.tipo_contenedor === tipoActivo)
+      ) || catalogo[0];
+      const baseUsd = Number(reglaFlete.tarifa_base_usd ?? 110);
+      const porKmUsd = Number(reglaFlete.precio_por_km_usd ?? 2);
+      const minUsd = Number(reglaFlete.tarifa_minima_usd ?? 120);
+      const margenPct = Number(reglaFlete.margen_porcentaje ?? 20);
+      const costoBase = Math.max(minUsd, baseUsd + km * porKmUsd);
+      const fleteLocalUsd = Number((costoBase * (1 + margenPct / 100)).toFixed(2));
+      const destNombre = svDistrito ? `${svDistrito}, ${svDepartamento}` : (svDepartamento || 'Destino');
+      transporteRubros.push({
+        concepto: `Flete Aduana San Bartolo → ${destNombre} (${km.toFixed(1)} km)`,
+        monto: fleteLocalUsd
+      });
+    }
+
+    const secciones = [
+      {
+        titulo: 'Transporte Marítimo y Destino',
+        rubros: transporteRubros
+      }
+    ];
+
+    const esGuatemala = destCod === 'GT_CITY' || destCod === 'GT_PB';
+    const vehiculosLista = vehicles.filter(v => v.tipoBase === 'Vehículo' || v.tipoBase === 'Camión');
+
+    if (!esGuatemala) {
+      // Costos en aduana El Salvador (sin importar tamaño del contenedor)
+      const aduanaRubros = [
+        { concepto: 'Tasa aduanal de menaje', monto: Number(cfg.aduana_menaje ?? 18) },
+        { concepto: 'Gestión y papeleo de desaduanaje (guía y póliza)', monto: Number(cfg.aduana_descarga ?? 70) },
+        { concepto: 'Declaración y gestión de menaje', monto: Number(cfg.aduana_tramite_menaje ?? 55) },
+        { concepto: 'Inspección y conteo de menaje', monto: Number(cfg.aduana_conteo_menaje ?? 20) },
+        {
+          concepto: 'Multa por mala declaración (si no reportan exactamente la cantidad de bultos)',
+          nota: 'Si aduana no realiza este cobro, se devolverá esta cantidad.',
+          monto: Number(cfg.aduana_multa_mala_declaracion ?? 50)
+        }
+      ];
+
+      const placasRubros = [];
+
+      if (vehiculosLista.length > 0) {
+        vehiculosLista.forEach((v, idx) => {
+          const vehTag = vehiculosLista.length > 1
+            ? ` (${idx + 1}. ${`${v.marca || ''} ${v.modelo || ''}`.trim() || 'Vehículo'})`
+            : (v.marca || v.modelo ? ` (${`${v.marca || ''} ${v.modelo || ''}`.trim()})` : '');
+          aduanaRubros.push(
+            { concepto: `Tasa aduanal de vehículo${vehTag}`, monto: Number(cfg.aduana_vehiculo ?? 18) },
+            { concepto: `Trámite de vehículo — póliza y características${vehTag}`, monto: Number(cfg.aduana_tramite_vehiculo ?? 60) }
+          );
+          const expMonto = Number(calcularExperticiaVehiculo(v, cfg));
+          placasRubros.push(
+            { concepto: `Emisión de gases${vehTag}`, monto: Number(cfg.placas_emision_gases ?? 20) },
+            { concepto: `Experticia${vehTag}`, monto: expMonto },
+            { concepto: `Placas${vehTag}`, monto: Number(cfg.placas_costo ?? 88.02) }
+          );
+        });
+      }
+
+      secciones.push({ titulo: 'Costos en Aduana', rubros: aduanaRubros });
+      if (placasRubros.length > 0) {
+        secciones.push({ titulo: 'Trámites de Placas', rubros: placasRubros });
+      }
+    }
+
+    // Nuestros servicios:
+    // - Guatemala: 10% del flete marítimo
+    // - El Salvador:
+    //   - 10 pies: $300 | 20 pies: $375 | 40 pies: $450
+    //   - Menaje + vehículo: $750 | Solo vehículo: $650
+    //   - Solo pallets: $75 c/u (mínimo $150)
+    let servicios = 450;
+    let servicioLabel = 'Servicios profesionales';
+    if (esGuatemala) {
+      servicios = Number((fleteConMargen * 0.10).toFixed(2));
+      servicioLabel = `Servicios profesionales (${labelTipo})`;
+    } else if (isVehicleMode) {
+      servicios = Number(cfg.servicio_solo_vehiculo ?? 650);
+      servicioLabel = 'Servicios profesionales (Vehículo)';
+    } else if (vehiculosLista.length > 0) {
+      servicios = Number(cfg.servicio_menaje_y_vehiculo ?? 750);
+      servicioLabel = 'Servicios profesionales (Menaje + Vehículo)';
+    } else if (tipoActivo === 'pallet') {
+      const filasPallet = Math.ceil(Math.max(1, palletCount) / 2);
+      const piesPallet = filasPallet * 4; // cada fila de 2 pallets USA (48" = 4 pies) ocupa 4 pies de largo
+      if (piesPallet >= 40) {
+        servicios = Number(cfg.servicio_contenedor_40 ?? 450);
+        servicioLabel = `Servicios profesionales (${palletCount} pallets · tarifa 40')`;
+      } else if (piesPallet >= 20) {
+        servicios = Number(cfg.servicio_contenedor_20 ?? 375);
+        servicioLabel = `Servicios profesionales (${palletCount} pallets · tarifa 20')`;
+      } else if (piesPallet >= 10) {
+        servicios = Number(cfg.servicio_contenedor_10 ?? 300);
+        servicioLabel = `Servicios profesionales (${palletCount} pallets · tarifa 10')`;
+      } else {
+        const unitPallet = Number(cfg.servicio_pallet_unidad ?? 75);
+        const minPallet = Number(cfg.servicio_pallet_minimo ?? 150);
+        servicios = Math.max(minPallet, palletCount * unitPallet);
+        servicioLabel = `Servicios profesionales (${palletCount} pallet${palletCount === 1 ? '' : 's'} · $${unitPallet} c/u, mín. $${minPallet})`;
+      }
+    } else if (tipoActivo === '10') {
+      servicios = Number(cfg.servicio_contenedor_10 ?? 300);
+      servicioLabel = "Servicios profesionales (Contenedor 10')";
+    } else if (tipoActivo === '20') {
+      servicios = Number(cfg.servicio_contenedor_20 ?? 375);
+      servicioLabel = "Servicios profesionales (Contenedor 20')";
+    } else {
+      servicios = Number(cfg.servicio_contenedor_40 ?? 450);
+      servicioLabel = "Servicios profesionales (Contenedor 40')";
+    }
+
+    secciones.push({
+      titulo: 'Nuestros Servicios',
+      rubros: [{ concepto: servicioLabel, monto: servicios }]
+    });
+
+    const total = Number(
+      secciones
+        .flatMap(s => s.rubros)
+        .reduce((acc, r) => acc + r.monto, 0)
+        .toFixed(2)
+    );
+
+    return { total, secciones };
+  };
+
+  // Clasificar un vehículo según la tabla de tarifas de Port to Port (largo/alto en pies)
+  const clasificarVehiculoTarifa = (v) => {
+    const tipo = (v?.tipoBase || 'Vehículo').toLowerCase();
+    const largoM = (parseFloat(v?.largo) || 4.6) + (v?.defensa ? 0.30 : 0);
+    const altoM = parseFloat(v?.alto) || 1.55;
+    const largoFt = largoM * 3.28084;
+    const altoFt = altoM * 3.28084;
+
+    if (tipo === 'moto') {
+      return largoFt > 7 ? 'moto_piso_7_up' : 'moto_piso_7';
+    }
+    if (tipo === 'atv' || tipo === 'jetski') {
+      return 'moto_piso_7_up';
+    }
+    if (largoFt <= 15 && altoFt <= 5.0) return 'pequenos';
+    if (largoFt <= 15 && altoFt <= 5.25) return 'pequenos_2';
+    if (largoFt <= 16 && altoFt <= 5.5) return 'medianos';
+    if (largoFt <= 16.92) return 'grandes';
+    if (largoFt <= 17.92) return 'extragrandes';
+    if (largoFt <= 18.92) return 'extragrandes_1';
+    return 'sobredimensionados';
+  };
+
+  // Desglose completo para pantalla de VEHÍCULOS (sin menaje, tarifas por categoría, yarda y país destino)
+  const calcularDesgloseYardaVehiculos = (yarda, cfgOverride = null, forceMercaderia = null) => {
+    if (!yarda || vehicles.length === 0) return null;
+    const paisCod = selectedDestCountry?.codigo || 'SV';
+    const tarifasPais = yarda.tarifas_vehiculos_por_pais
+      ? yarda.tarifas_vehiculos_por_pais[paisCod]
+      : (paisCod === 'SV' ? yarda.tarifas_vehiculos : null);
+    if (!tarifasPais) return null;
+
+    const cfg = cfgOverride || cargosConfig;
+    const vehiculosLista = vehicles.slice(0, 2);
+
+    const transporteRubros = [];
+    const aduanaRubros = [
+      { concepto: 'Descarga de Vehículo de Contenedor', monto: Number(cfg.aduana_descarga_vehiculo_contenedor ?? 100) }
+    ];
+    const placasRubros = [];
+
+    for (let idx = 0; idx < vehiculosLista.length; idx++) {
+      const v = vehiculosLista[idx];
+      const catCodigo = clasificarVehiculoTarifa(v);
+      const tarifa = tarifasPais[catCodigo];
+      if (!tarifa || tarifa.habilitado === false || tarifa.precio_usd === null || tarifa.precio_usd === undefined) {
+        return null;
+      }
+      const vehNombre = `${v.anio ? v.anio + ' ' : ''}${v.marca || ''} ${v.modelo || ''}`.trim() || `Vehículo ${idx + 1}`;
+      const vehTag = ` (${vehNombre})`;
+
+      const fleteVehConMargen = Number((Number(tarifa.precio_usd) * maritimeMarkupFactor).toFixed(2));
+      transporteRubros.push({
+        concepto: `Flete marítimo — ${vehNombre} (${tarifa.categoria_nombre})`,
+        monto: fleteVehConMargen
+      });
+
+      // Si el cliente eligió cargar mercadería dentro del vehículo (o en vista Con carga / Sin carga)
+      const llevaCarga = forceMercaderia !== null ? Boolean(forceMercaderia) : Boolean(v.llevaMercaderia);
+      if (llevaCarga) {
+        const cargoCarga = tarifasPais.carga_repuestos && tarifasPais.carga_repuestos.habilitado !== false
+          ? Number(tarifasPais.carga_repuestos.precio_usd)
+          : 475;
+        transporteRubros.push({
+          concepto: `Carga de mercadería dentro del vehículo${vehTag}`,
+          monto: cargoCarga
+        });
+      }
+
+      aduanaRubros.push(
+        { concepto: `Tasa aduanal de vehículo${vehTag}`, monto: Number(cfg.aduana_vehiculo ?? 18) },
+        { concepto: `Trámite de vehículo — póliza y características${vehTag}`, monto: Number(cfg.aduana_tramite_vehiculo ?? 60) }
+      );
+
+      // Cargos de aduana en El Salvador por llevar mercadería dentro del vehículo (póliza aparte)
+      if (llevaCarga && paisCod === 'SV') {
+        aduanaRubros.push(
+          { concepto: `Tasa aduanal de menaje${vehTag}`, monto: Number(cfg.aduana_menaje ?? 18) },
+          { concepto: `Conteo de mercadería${vehTag}`, monto: Number(cfg.aduana_conteo_menaje ?? 20) },
+          { concepto: `Gestión administrativa de mercadería — póliza de menaje${vehTag}`, monto: Number(cfg.aduana_gestion_mercaderia_vehiculo ?? 60) },
+          {
+            concepto: `Multa por mala declaración (si no se declara correctamente)${vehTag}`,
+            nota: 'Si aduana no realiza este cobro, se devolverá esta cantidad.',
+            monto: Number(cfg.aduana_multa_mala_declaracion ?? 50)
+          }
+        );
+      }
+
+      placasRubros.push(
+        { concepto: `Emisión de gases${vehTag}`, monto: Number(cfg.placas_emision_gases ?? 20) },
+        { concepto: `Experticia${vehTag}`, monto: Number(calcularExperticiaVehiculo(v, cfg)) },
+        { concepto: `Placas${vehTag}`, monto: Number(cfg.placas_costo ?? 88.02) }
+      );
+    }
+
+    transporteRubros.push({
+      concepto: 'Cargo de BL',
+      monto: Number(yarda.cargo_bl_usd ?? 25)
+    });
+
+    const servicioUno = Number(cfg.servicio_solo_vehiculo ?? 650);
+    const servicioDos = Number(cfg.servicio_dos_vehiculos ?? 900);
+    const serviciosTotal = vehiculosLista.length >= 2 ? servicioDos : servicioUno;
+    const serviciosPorVeh = Number((serviciosTotal / vehiculosLista.length).toFixed(2));
+    const secciones = [
+      { titulo: 'Transporte Marítimo y Destino', rubros: transporteRubros },
+      { titulo: 'Costos en Aduana', rubros: aduanaRubros },
+      { titulo: 'Trámites de Placas', rubros: placasRubros },
+      {
+        titulo: 'Nuestros Servicios',
+        rubros: [{
+          concepto: vehiculosLista.length >= 2
+            ? `Servicios profesionales (${vehiculosLista.length} vehículos · $${serviciosPorVeh} c/u)`
+            : 'Servicios profesionales (1 vehículo)',
+          monto: serviciosTotal
+        }]
+      }
+    ];
+
+    const total = Number(
+      secciones
+        .flatMap(s => s.rubros)
+        .reduce((acc, r) => acc + r.monto, 0)
+        .toFixed(2)
+    );
+
+    return { total, secciones };
+  };
+
+  const calcularPrecioTotalYarda = (yarda, tipoActivo, cfgOverride = null) => {
+    const res = isVehicleMode
+      ? calcularDesgloseYardaVehiculos(yarda, cfgOverride)
+      : calcularDesgloseYarda(yarda, tipoActivo, cfgOverride);
+    return res ? res.total : null;
+  };
+
+  // Cotización automática cada vez que se accede al paso Cotizar (Paso 4 en Contenedores / Paso 3 en Vehículos)
+  useEffect(() => {
+    if (containerStep !== 4) return;
+    const hasLocation = Boolean(
+      resolvedLocation ||
+      /^\d{5}$/.test((zipCode || '').trim()) ||
+      ((city || '').trim() && (state || '').trim())
+    );
+    const hasRequiredCargo = isVehicleMode
+      ? (vehicles.length > 0 && Boolean(selectedDestCountry))
+      : (Boolean(containerSize) || vehicles.length > 0);
+    if (!hasLocation || !hasRequiredCargo) {
+      setYardQuoteResults(null);
+      return;
+    }
+
+    let cancelled = false;
+    const runAutoQuote = async () => {
+      setIsSearchingRates(true);
+      try {
+        const tipoActivo = isVehicleMode ? 'vehiculos' : (hasVehicle ? '40' : (containerSize || '40'));
+        let yardasBase = closestPorts.filter(p => p.isYard);
+        let cfgActual = cargosConfig;
+        if (yardasBase.length === 0) {
+          const q = originCoords ? `?lat=${originCoords.lat}&lng=${originCoords.lon}` : '';
+          const res = await fetch(`http://localhost:5001/api/v1/proveedores-yardas/cercanas${q}`);
+          if (res.ok) {
+            const json = await res.json();
+            if (json.cargos) {
+              cfgActual = { ...cargosConfig, ...json.cargos };
+              if (!cancelled) setCargosConfig(cfgActual);
+            }
+            if (Array.isArray(json.flete_terrestre_sv) && json.flete_terrestre_sv.length > 0 && !cancelled) {
+              setFleteTerrestreSv(json.flete_terrestre_sv);
+            }
+            if (json.success && Array.isArray(json.data)) {
+              const filtradas = filtrarYardasViables(json.data);
+              yardasBase = filtradas.map((y, i) => ({
+                ...y,
+                isYard: true,
+                name: `${y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
+                selected: i === 0
+              }));
+            }
+          }
+        }
+        const ordenadas = [...yardasBase].sort((a, b) => {
+          if (a.selected && !b.selected) return -1;
+          if (!a.selected && b.selected) return 1;
+          return (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999);
+        });
+        if (!cancelled) {
+          setYardQuoteResults({
+            tipo: tipoActivo,
+            conVehiculo: hasVehicle,
+            esSoloVehiculos: isVehicleMode,
+            cantidadVehiculos: vehicles.length,
+            destinoPais: isVehicleMode
+              ? (selectedDestCountry ? selectedDestCountry.nombre : 'El Salvador')
+              : (selectedContainerDestObj ? selectedContainerDestObj.nombre : 'El Salvador'),
+            yardas: ordenadas.map(y => {
+              const desglose = isVehicleMode
+                ? calcularDesgloseYardaVehiculos(y, cfgActual)
+                : calcularDesgloseYarda(y, tipoActivo, cfgActual);
+              const desgloseSinCarga = isVehicleMode ? calcularDesgloseYardaVehiculos(y, cfgActual, false) : null;
+              const desgloseConCarga = isVehicleMode ? calcularDesgloseYardaVehiculos(y, cfgActual, true) : null;
+              const defaultOpcionCarga = vehicles.some(v => v.llevaMercaderia) ? 'con_carga' : 'sin_carga';
+              const gruaParsed = parseFloat(gruaAYardaUsd);
+              const gruaUsd = isVehicleMode && !isNaN(gruaParsed) && gruaParsed > 0 ? Number(gruaParsed.toFixed(2)) : 0;
+              return {
+                id: y.id,
+                proveedor: y.proveedor_nombre,
+                yarda: y.nombre,
+                ubicacion: `${y.ciudad || y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
+                origenCliente: resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || '')),
+                destinoPais: isVehicleMode
+                  ? (selectedDestCountry ? selectedDestCountry.nombre : 'El Salvador')
+                  : (selectedContainerDestObj ? selectedContainerDestObj.nombre : 'El Salvador'),
+                distance_miles: y.distance_miles,
+                duration_formatted: y.duration_formatted,
+                selected: Boolean(y.selected),
+                tipo: tipoActivo,
+                conVehiculo: hasVehicle,
+                esSoloVehiculos: isVehicleMode,
+                cantidadVehiculos: vehicles.length,
+                opcionCarga: isVehicleMode ? defaultOpcionCarga : null,
+                grua_usd: gruaUsd,
+                sinCarga: desgloseSinCarga,
+                conCarga: desgloseConCarga,
+                precio_total_usd: desglose ? Number((desglose.total + gruaUsd).toFixed(2)) : null,
+                desglose: desglose ? desglose.secciones : null
+              };
+            })
+          });
+        }
+      } catch (err) {
+        console.error('Error en cotización automática:', err);
+      } finally {
+        if (!cancelled) setIsSearchingRates(false);
+      }
+    };
+
+    runAutoQuote();
+    return () => { cancelled = true; };
+  }, [isVehicleMode, containerStep, closestPorts, containerSize, palletCount, vehicles, gruaAYardaUsd, maritimeMarginPct, selectedDestCountry, containerDestCode, svAduanaRoute, svDistrito, svDepartamento, fleteTerrestreSv, resolvedLocation, zipCode, city, state]);
+
+  useEffect(() => {
+    if (hasVehicle && !isVehicleMode) {
+      setContainerSize('40');
+      setIsAutoAssigned40(true);
+    } else {
+      setIsAutoAssigned40(false);
+    }
+  }, [hasVehicle]);
 
   // === ESTADO DE CLIENTE ===
   const [clientName, setClientName] = useState('');
@@ -69,21 +1347,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
   const [nombreCuarto, setNombreCuarto] = useState('');
   const [parentescoCuarto, setParentescoCuarto] = useState('');
   const [fechaCotizacion, setFechaCotizacion] = useState(new Date().toISOString().split('T')[0]);
+  const [tipoContenedor, setTipoContenedor] = useState('');
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [backupClient, setBackupClient] = useState(null);
 
   const validateTelefono = (val) => {
     if (!val || val.trim() === '') return true; // Permitimos vacío, o validamos solo si hay texto
     const digits = val.replace(/\D/g, '');
-    
+
     // El Salvador (8 dígitos sin código, o 11 dígitos con 503)
     if (digits.length === 8 && ['2', '6', '7', '8'].includes(digits[0])) return true;
     if (digits.length === 11 && digits.startsWith('503') && ['2', '6', '7', '8'].includes(digits[3])) return true;
-    
+
     // USA (10 dígitos sin código, o 11 dígitos con 1)
     if (digits.length === 10) return true;
     if (digits.length === 11 && digits.startsWith('1')) return true;
-    
+
     return false;
   };
 
@@ -104,7 +1383,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       value = value.substring(0, 8) + '-' + value.substring(8, 9);
     }
     setDui(value);
-    
+
     if (value.length === 10) {
       const isValid = validateDui(value);
       setDuiError(isValid ? '' : 'DUI Inválido');
@@ -122,16 +1401,28 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
   const [selectedQuoteForDocument, setSelectedQuoteForDocument] = useState(null);
 
   // Las marcas y dimensiones se cargan ahora desde la DB en el useEffect
+  const vehicleDebounceRef = useRef({});
 
   const searchVehicleDimensions = async (id, make, model, year) => {
-    if (!make || !model || !year) return;
-    
-    setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: true, notFound: false } : v));
-    
+    const cleanMake = (make || '').trim();
+    const cleanModel = (model || '').trim();
+    const cleanYear = (year || '').toString().trim();
+
+    // Solo buscar si están presentes Marca, Modelo y Año válidos
+    if (cleanMake.length < 2 || cleanModel.length < 2 || cleanYear.length < 4) return;
+
+    const searchKey = `${cleanMake.toLowerCase()}_${cleanModel.toLowerCase()}_${cleanYear}`;
+    const targetVeh = vehicles.find(v => v.id === id);
+    if (targetVeh && targetVeh.lastSearchedKey === searchKey && (targetVeh.largo || targetVeh.notFound)) {
+      return; // Ya buscado previamente
+    }
+
+    setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: true, notFound: false, lastSearchedKey: searchKey } : v));
+
     try {
-      const res = await fetch(`http://localhost:5000/api/v1/catalogs/vehicles/search?make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}&year=${year}`);
+      const res = await fetch(`http://localhost:5001/api/v1/catalogs/vehicles/search?make=${encodeURIComponent(cleanMake)}&model=${encodeURIComponent(cleanModel)}&year=${cleanYear}`);
       const data = await res.json();
-      
+
       setVehicles(prev => prev.map(v => {
         if (v.id === id) {
           if (data.success && data.data) {
@@ -139,15 +1430,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
             let alto = data.data.height_m;
             let finalTrim = data.data.trim || '';
             let isFallback = false;
+            let isAI = Boolean(data.data.isAI || (data.data.trim && data.data.trim.includes('Plan C')));
 
-            // PLAN B: Si CarAPI lo encontró pero no tiene medidas
+            // PLAN B: Si no trajo medidas
             if (!largo || !alto) {
-              const fallback = getFallbackDimensions(make, model);
+              const fallback = getFallbackDimensions(cleanMake, cleanModel);
               if (fallback) {
                 largo = fallback.l;
                 alto = fallback.a;
                 finalTrim = 'Medidas estándar estimadas (Plan B)';
                 isFallback = true;
+                isAI = false;
               }
             }
 
@@ -158,11 +1451,13 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
               largo: largo || '',
               alto: alto || '',
               trim: finalTrim,
-              isFallback: isFallback
+              isFallback: isFallback,
+              isAI: isAI,
+              lastSearchedKey: searchKey
             };
           } else {
-            // PLAN B: Si CarAPI falló o no encontró el vehículo por completo
-            const fallback = getFallbackDimensions(make, model);
+            // PLAN B: Si no se encontró en CarAPI ni en BD local
+            const fallback = getFallbackDimensions(cleanMake, cleanModel);
             if (fallback) {
               return {
                 ...v,
@@ -171,21 +1466,42 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 largo: fallback.l,
                 alto: fallback.a,
                 trim: 'Medidas estándar estimadas (Plan B)',
-                isFallback: true
+                isFallback: true,
+                isAI: false,
+                lastSearchedKey: searchKey
               };
             }
-            return { ...v, loadingAPI: false, notFound: true };
+            return { ...v, loadingAPI: false, notFound: true, isAI: false, lastSearchedKey: searchKey };
           }
         }
         return v;
       }));
     } catch (e) {
       console.error(e);
-      setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: false, notFound: true } : v));
+      const fallback = getFallbackDimensions(cleanMake, cleanModel);
+      if (fallback) {
+        setVehicles(prev => prev.map(v => v.id === id ? {
+          ...v,
+          loadingAPI: false,
+          notFound: false,
+          largo: fallback.l,
+          alto: fallback.a,
+          trim: 'Medidas estándar estimadas (Plan B)',
+          isFallback: true,
+          isAI: false,
+          lastSearchedKey: searchKey
+        } : v));
+      } else {
+        setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: false, notFound: true, isAI: false, lastSearchedKey: searchKey } : v));
+      }
     }
   };
 
+  const MAX_VEHICLES_VEHICLE_MODE = 2; // Página de Vehículos: máximo 2 vehículos por contenedor
+  const reachedVehicleLimit = isVehicleMode && vehicles.length >= MAX_VEHICLES_VEHICLE_MODE;
+
   const handleAddVehicle = () => {
+    if (reachedVehicleLimit) return;
     const newId = `veh_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     setVehicles(prev => {
       const collapsedPrev = prev.map(v => ({ ...v, isExpanded: false }));
@@ -195,6 +1511,16 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     setEditingVehicleId(newId);
   };
 
+  // Al entrar al tab de Vehículos (pantalla Vehículos) con lista vacía, abrir automáticamente el popup de datos del vehículo
+  const prevContainerStepRef = useRef(containerStep);
+  useEffect(() => {
+    const enteredVehiclesTab = containerStep === 3 && prevContainerStepRef.current !== 3;
+    prevContainerStepRef.current = containerStep;
+    if (enteredVehiclesTab && isVehicleMode && vehicles.length === 0 && !editingVehicleId) {
+      handleAddVehicle();
+    }
+  }, [containerStep, isVehicleMode]);
+
   const handleRemoveVehicle = (id) => {
     setVehicles(prev => prev.filter(v => v.id !== id));
   };
@@ -202,11 +1528,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
   const handleVehicleChange = async (id, field, value) => {
     // Ya no forzamos toUpperCase para no romper el datalist nativo
     const finalValue = value;
-    
+
     setVehicles(prev => prev.map(v => {
       if (v.id === id) {
         let updated = { ...v, [field]: finalValue };
-        
+
         // Removida la limpieza destructiva de modelo y medidas en cada keystroke
         if (field === 'marca' && finalValue === '') {
           // Solo limpiamos si el usuario borra por completo la marca
@@ -217,7 +1543,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
           updated.notFound = false;
           updated.isFallback = false;
         }
-        
+
         return updated;
       }
       return v;
@@ -228,16 +1554,16 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       setVehicles(prev => {
         const v = prev.find(veh => veh.id === id);
         if (!v) return prev;
-        
+
         const currentMarca = field === 'marca' ? finalValue : v.marca;
         const currentAnio = field === 'anio' ? finalValue : v.anio;
-        
+
         // Buscamos modelos si la marca tiene al menos 2 caracteres
         const isValidMake = currentMarca.trim().length >= 2;
-        
+
         if (isValidMake && currentAnio) {
           let url = `https://vpic.nhtsa.dot.gov/api/vehicles/GetModelsForMakeYear/make/${currentMarca}/modelyear/${currentAnio}`;
-          
+
           if (v.tipoBase === 'Motocicleta') {
             url += '/vehicletype/motorcycle';
           } else if (v.tipoBase === 'ATV/UTV') {
@@ -264,33 +1590,36 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     if (field === 'tipoBase' && finalValue === 'Camión') {
       setVehicles(prev => prev.map(v => v.id === id ? { ...v, largo: '', alto: '' } : v));
     }
-    
+
     // Si cambia tipoBase a Moto o ATV, limpiamos el modelo porque las opciones serán diferentes
     if (field === 'tipoBase') {
       setVehicles(prev => prev.map(v => v.id === id ? { ...v, modelo: '', largo: '', alto: '', trim: '' } : v));
     }
-    
-    // Si cambia marca, modelo o año y es Vehículo, buscamos las medidas automáticamente
+
+    // Si cambia marca, modelo o año y es Vehículo, programamos la búsqueda con debounce (750ms)
+    // para no saturar con llamadas en cada letra que escribe el usuario
     if (field === 'marca' || field === 'modelo' || field === 'anio') {
-      setVehicles(prev => {
-        const updated = prev.find(veh => veh.id === id);
-        if (updated && updated.tipoBase === 'Vehículo') {
-           const currentMarca = field === 'marca' ? finalValue : updated.marca;
-           const currentModelo = field === 'modelo' ? finalValue : updated.modelo;
-           const currentAnio = field === 'anio' ? finalValue : updated.anio;
-           
-           if (currentMarca && currentModelo && currentAnio) {
-             // Iniciar búsqueda automática (sin bloquear el tipeo)
-             searchVehicleDimensions(id, currentMarca, currentModelo, currentAnio);
-           }
+      const updated = vehicles.find(veh => veh.id === id);
+      if (updated && updated.tipoBase === 'Vehículo') {
+        const currentMarca = (field === 'marca' ? finalValue : updated.marca || '').trim();
+        const currentModelo = (field === 'modelo' ? finalValue : updated.modelo || '').trim();
+        const currentAnio = (field === 'anio' ? finalValue : updated.anio || '').toString().trim();
+
+        if (vehicleDebounceRef.current[id]) {
+          clearTimeout(vehicleDebounceRef.current[id]);
         }
-        return prev;
-      });
+
+        if (currentMarca.length >= 2 && currentModelo.length >= 2 && currentAnio.length === 4) {
+          vehicleDebounceRef.current[id] = setTimeout(() => {
+            searchVehicleDimensions(id, currentMarca, currentModelo, currentAnio);
+          }, 750);
+        }
+      }
     }
   };
 
   // Lógica de cálculo
-  
+
   const handleSearchRates = async () => {
     setIsSearchingRates(true);
     setRatesError(null);
@@ -301,7 +1630,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     let totalLength = 0;
     let validVehicles = 0;
     let requireHC = false;
-    
+
     vehicles.forEach(v => {
       if (v.tipoBase === 'Camión') {
         hasCamion = true;
@@ -318,21 +1647,41 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       }
     });
 
-    const espacioSol = totalLength.toFixed(2) + 'm';
+    const espacioSol = validVehicles > 0
+      ? totalLength.toFixed(2) + 'm'
+      : (containerSize === 'pallet'
+        ? "Pallet (~1.5-2 m³)"
+        : (containerSize === '10' ? "10 Pies (~15 m³)" : (containerSize === '20' ? "20 Pies (~33 m³)" : "40 Pies (~67-76 m³)")));
+
     let contenedoresReq = '';
-    if (totalLength <= 5.9 && !hasCamion) {
-      contenedoresReq = `1 Contenedor de 20' ${requireHC ? 'HC' : ''}`;
-    } else if (totalLength <= 12.0) {
-      contenedoresReq = `1 Contenedor de 40' ${requireHC ? 'HC' : 'Estándar'}`;
+    if (hasVehicle) {
+      contenedoresReq = `1 Contenedor de 40' ${requireHC ? 'HC' : 'Estándar'} (Vehículo Incluido - Asignado Automático)`;
+    } else if (containerSize === 'pallet') {
+      contenedoresReq = `Carga Paletizada (Pallet)`;
+    } else if (containerSize === '10') {
+      contenedoresReq = `1 Espacio / Minicontenedor de 10' (Carga parcial / Menaje básico)`;
+    } else if (containerSize === '20') {
+      contenedoresReq = `1 Contenedor de 20' ${requireHC ? 'HC' : 'Estándar'} (Menaje de hogar)`;
     } else {
-      contenedoresReq = `Múltiples contenedores (${Math.ceil(totalLength / 12.0)}x 40' ${requireHC ? 'HC' : 'Estándar'})`;
+      contenedoresReq = `1 Contenedor de 40' ${requireHC ? 'HC' : 'Estándar'} (Menaje de hogar completo)`;
+    }
+    if (isVehicleMode) {
+      const nVeh = vehicles.length;
+      const boxVehs = vehicles
+        .filter(v => v.tipoBase !== 'Camión' && !isNaN(parseFloat(v.largo)) && parseFloat(v.largo) > 0)
+        .slice(0, 2);
+      const vehUsedM = boxVehs.length
+        ? 0.10 + boxVehs.reduce((s, v) => s + parseFloat(v.largo) + (v.defensa ? 0.30 : 0), 0) + 0.33 * (boxVehs.length - 1)
+        : 0;
+      const sizeLabel = vehUsedM > 12.0 ? "45' HC (13.55 m)" : `40' ${requireHC ? 'HC' : 'Estándar'} (12.0 m)`;
+      contenedoresReq = `1 Contenedor de ${sizeLabel} — ${nVeh} vehículo${nVeh === 1 ? '' : 's'} (Ley Diáspora - Cero Impuestos)`;
     }
 
     setQuoteRequirements({ espacioSol, contenedoresReq });
 
     // Guardar en DB
     try {
-      await fetch('http://localhost:5000/api/v1/quotes/menaje', {
+      await fetch('http://localhost:5001/api/v1/quotes/menaje', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -355,11 +1704,73 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
           usa_cuarto: usaCuarto,
           nombre_cuarto: nombreCuarto,
           parentesco_cuarto: parentescoCuarto,
-          fecha_cotizacion: fechaCotizacion
+          fecha_cotizacion: fechaCotizacion,
+          tipo_contenedor: tipoContenedor
         })
       });
     } catch (e) {
       console.error('Error guardando historial de cotización:', e);
+    }
+
+    if (!ENABLE_MSC_RATES) {
+      // Cotización por Yarda con todos los cargos sumados (pantalla de Contenedores)
+      if (!isVehicleMode) {
+        try {
+          const tipoActivo = hasVehicle ? '40' : (containerSize || '40');
+          let yardasBase = closestPorts.filter(p => p.isYard);
+          let cfgActual = cargosConfig;
+          if (yardasBase.length === 0) {
+            const q = originCoords ? `?lat=${originCoords.lat}&lng=${originCoords.lon}` : '';
+            const res = await fetch(`http://localhost:5001/api/v1/proveedores-yardas/cercanas${q}`);
+            if (res.ok) {
+              const json = await res.json();
+              if (json.cargos) {
+                cfgActual = { ...cargosConfig, ...json.cargos };
+                setCargosConfig(cfgActual);
+              }
+              if (json.success && Array.isArray(json.data)) {
+                const filtradas = filtrarYardasViables(json.data);
+                yardasBase = filtradas.map((y, i) => ({
+                  ...y,
+                  isYard: true,
+                  name: `${y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
+                  selected: i === 0
+                }));
+              }
+            }
+          }
+          const ordenadas = [...yardasBase].sort((a, b) => {
+            if (a.selected && !b.selected) return -1;
+            if (!a.selected && b.selected) return 1;
+            return (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999);
+          });
+          setYardQuoteResults({
+            tipo: tipoActivo,
+            conVehiculo: hasVehicle,
+            yardas: ordenadas.map(y => {
+              const desglose = calcularDesgloseYarda(y, tipoActivo, cfgActual);
+              return {
+                id: y.id,
+                proveedor: y.proveedor_nombre,
+                yarda: y.nombre,
+                ubicacion: `${y.ciudad || y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
+                origenCliente: resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || '')),
+                distance_miles: y.distance_miles,
+                duration_formatted: y.duration_formatted,
+                selected: Boolean(y.selected),
+                tipo: tipoActivo,
+                conVehiculo: hasVehicle,
+                precio_total_usd: desglose ? desglose.total : null,
+                desglose: desglose ? desglose.secciones : null
+              };
+            })
+          });
+        } catch (err) {
+          console.error('Error generando cotización por yarda:', err);
+        }
+      }
+      setIsSearchingRates(false);
+      return;
     }
 
     try {
@@ -370,21 +1781,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       ];
 
       for (const port of closestPorts) {
+        if (port.id === 'SVSAL') continue; // Skip land route marker if present
         for (const dest of destinations) {
           try {
-            const response = await fetch(`http://localhost:5000/api/v1/rates/offer?origin=${port.unlocode}&destination=${dest.unlocode}&carrier=MSC`);
+            const response = await fetch(`http://localhost:5001/api/v1/rates/offer?origin=${port.unlocode}&destination=${dest.unlocode}&carrier=MSC`);
             const data = await response.json();
-            
+
             if (data.success && data.data && data.data.length > 0) {
               data.data.forEach(offer => {
                 // Add route label for UI
                 offer.routeLabel = dest.label;
                 offer.originName = port.name;
-                
+
                 // Sort by total price
                 const totalOcean = offer.freightAmountConverted?.amount || 0;
                 let totalAccessorial = 0;
-                
+
                 if (offer.accessorialCharges) {
                   offer.accessorialCharges.forEach(ch => {
                     if (!ch.isInvoicedAsAllIn && ch.rates) {
@@ -398,15 +1810,15 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     }
                   });
                 }
-                
+
                 offer.calculatedTotalUSD = totalOcean + totalAccessorial;
                 offer.originDistance = port.distance_miles || 0;
-                
+
                 const pacificPorts = ['USLAX', 'USOAK', 'USSEA'];
                 const originCoast = pacificPorts.includes(port.unlocode) ? 'PACIFIC' : 'ATLANTIC';
                 const destCoast = dest.unlocode === 'SVAQJ' ? 'PACIFIC' : 'ATLANTIC';
                 offer.coastMatch = originCoast === destCoast;
-                
+
                 offer.originCoords = [parseFloat(port.longitude), parseFloat(port.latitude)];
                 offer.originUnlocode = port.unlocode;
                 offer.destUnlocode = dest.unlocode;
@@ -466,9 +1878,298 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     }
   };
 
-  const renderCalculation = () => {
-    if (vehicles.length === 0) return null;
+  // Visualizador SVG de Menaje de Casa Real (Refrigeradora, Cocina, Caja de TV 75", Sofá, Cama y Cajas)
+  const HouseholdGoodsVisual = ({
+    leftPercent = '6%',
+    widthPercent = '88%',
+    heightPercent = '68%',
+    variant = '20' // '10' | '20' | '40' | 'withVehicle'
+  }) => {
+    return (
+      <div style={{
+        position: 'absolute',
+        bottom: '12%',
+        left: typeof leftPercent === 'number' ? `${leftPercent}%` : leftPercent,
+        width: typeof widthPercent === 'number' ? `${widthPercent}%` : widthPercent,
+        height: heightPercent,
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+        zIndex: 2
+      }}>
+        <svg
+          viewBox={variant === '10' ? "0 0 250 160" : (variant === 'withVehicle' || variant === '20' ? "0 0 460 160" : "0 0 760 160")}
+          width="100%"
+          height="100%"
+          preserveAspectRatio="none"
+          style={{ overflow: 'visible', filter: 'drop-shadow(2px 4px 6px rgba(0,0,0,0.35))' }}
+        >
+          <defs>
+            {/* Gradiente Acero Inoxidable para Refrigeradora */}
+            <linearGradient id="fridgeGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#f8fafc" />
+              <stop offset="50%" stopColor="#e2e8f0" />
+              <stop offset="100%" stopColor="#94a3b8" />
+            </linearGradient>
 
+            {/* Gradiente Cocina / Horno */}
+            <linearGradient id="stoveGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+
+            {/* Gradientes Cartón para Caja de TV y Cajas de Menaje */}
+            <linearGradient id="tvBoxGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e5a96d" />
+              <stop offset="100%" stopColor="#b97c41" />
+            </linearGradient>
+            <linearGradient id="boxGrad1" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#dfa76f" />
+              <stop offset="100%" stopColor="#b67f4a" />
+            </linearGradient>
+            <linearGradient id="boxGrad2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e8b47e" />
+              <stop offset="100%" stopColor="#c58d55" />
+            </linearGradient>
+
+            {/* Gradiente Colchón / Cama */}
+            <linearGradient id="bedGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="100%" stopColor="#e2e8f0" />
+            </linearGradient>
+
+            {/* Gradiente Sofá */}
+            <linearGradient id="sofaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#1e3a8a" />
+            </linearGradient>
+          </defs>
+
+          {/* =========================================================================
+              1. REFRIGERADORA MODERNA (Doble Puerta con Dispensador y Manijas de Acero)
+             ========================================================================= */}
+          <g id="refrigeradora">
+            {/* Cuerpo exterior */}
+            <rect x="4" y="10" width="48" height="146" rx="4" fill="url(#fridgeGrad)" stroke="#64748b" strokeWidth="1.5" />
+            {/* Puerta superior (Congelador) */}
+            <rect x="6" y="12" width="44" height="42" rx="2" fill="none" stroke="#94a3b8" strokeWidth="1" />
+            {/* Manija superior */}
+            <rect x="44" y="24" width="4" height="24" rx="2" fill="#475569" stroke="#334155" strokeWidth="0.5" />
+            {/* Puerta inferior (Refrigerador) */}
+            <rect x="6" y="58" width="44" height="96" rx="2" fill="none" stroke="#94a3b8" strokeWidth="1" />
+            {/* Manija inferior vertical larga */}
+            <rect x="44" y="66" width="4" height="55" rx="2" fill="#475569" stroke="#334155" strokeWidth="0.5" />
+            {/* Dispensador de agua y hielo con display LED */}
+            <rect x="12" y="68" width="22" height="25" rx="2" fill="#1e293b" />
+            <rect x="15" y="72" width="16" height="5" rx="1" fill="#38bdf8" />
+            <path d="M 23 83 C 21 86, 25 86, 23 89" stroke="#38bdf8" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+            {/* Etiqueta */}
+            <rect x="8" y="140" width="40" height="12" rx="2" fill="#0f172a" opacity="0.8" />
+            <text x="12" y="149" fontSize="7" fontWeight="bold" fill="#ffffff" letterSpacing="0.2">REFRIG.</text>
+          </g>
+
+          {/* =========================================================================
+              2. COCINA / ESTUFA (4 Quemadores, Perillas y Horno de Vidrio)
+             ========================================================================= */}
+          <g id="cocina">
+            {/* Cuerpo */}
+            <rect x="58" y="52" width="48" height="104" rx="3" fill="url(#stoveGrad)" stroke="#475569" strokeWidth="1.5" />
+            {/* Placa superior de quemadores */}
+            <rect x="58" y="52" width="48" height="14" fill="#334155" stroke="#475569" strokeWidth="1" />
+            <circle cx="68" cy="59" r="4.5" fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+            <circle cx="80" cy="59" r="4.5" fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+            <circle cx="94" cy="59" r="4.5" fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+            {/* Panel de perillas */}
+            <rect x="60" y="69" width="44" height="10" fill="#1e293b" />
+            <circle cx="67" cy="74" r="2.5" fill="#cbd5e1" />
+            <circle cx="76" cy="74" r="2.5" fill="#cbd5e1" />
+            <circle cx="85" cy="74" r="2.5" fill="#cbd5e1" />
+            <circle cx="94" cy="74" r="2.5" fill="#cbd5e1" />
+            {/* Puerta de Horno */}
+            <rect x="62" y="83" width="40" height="55" rx="3" fill="#0f172a" stroke="#475569" strokeWidth="1" />
+            <rect x="66" y="90" width="32" height="35" rx="2" fill="rgba(56, 189, 248, 0.12)" stroke="#334155" strokeWidth="1" />
+            <rect x="64" y="85" width="36" height="3" rx="1.5" fill="#e2e8f0" />
+            {/* Etiqueta */}
+            <rect x="66" y="142" width="32" height="11" rx="2" fill="#0f172a" opacity="0.8" />
+            <text x="70" y="150" fontSize="7" fontWeight="bold" fill="#ffffff">COCINA</text>
+          </g>
+
+          {/* =========================================================================
+              3. CAJA DE TELEVISOR (Especificación de Pulgadas: SMART TV 75" / 65")
+             ========================================================================= */}
+          <g id="caja-televisor">
+            <rect x="112" y="28" width="68" height="128" rx="3" fill="url(#tvBoxGrad)" stroke="#8f5b2b" strokeWidth="1.5" />
+            {/* Cinta de empaque vertical y horizontal */}
+            <rect x="112" y="85" width="68" height="14" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+            <rect x="142" y="28" width="12" height="128" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+
+            {/* Etiqueta blanca de empaque con pantalla ilustrada */}
+            <rect x="116" y="34" width="60" height="78" rx="3" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
+            {/* Pantalla de TV en la etiqueta */}
+            <rect x="120" y="38" width="52" height="32" rx="2" fill="#0f172a" stroke="#334155" strokeWidth="1" />
+            <text x="128" y="58" fontSize="12" fontWeight="900" fill="#38bdf8" letterSpacing="0.2">
+              {variant === '10' ? '65"' : '75"'}
+            </text>
+
+            {/* Textos de la caja de TV */}
+            <text x="122" y="78" fontSize="7.5" fontWeight="900" fill="#0f172a">SMART TV</text>
+            <text x="122" y="88" fontSize="6.5" fontWeight="700" fill="#2563eb">4K ULTRA HD</text>
+            <text x="122" y="98" fontSize="6.5" fontWeight="bold" fill="#dc2626">↑↑ FRÁGIL</text>
+
+            {/* Badge exterior inferior */}
+            <rect x="116" y="142" width="60" height="11" rx="2" fill="#8f5b2b" />
+            <text x="119" y="150" fontSize="7" fontWeight="bold" fill="#ffffff">
+              {variant === '10' ? 'TV 65" (CAJA)' : 'TV 75" (CAJA)'}
+            </text>
+          </g>
+
+          {/* =========================================================================
+              4. SOFÁ (Solo en 20 pies, 40 pies y con Vehículo)
+             ========================================================================= */}
+          {(variant === '20' || variant === '40' || variant === 'withVehicle') && (
+            <g id="sofa">
+              {/* Respaldo alto */}
+              <rect x="186" y="74" width="76" height="42" rx="6" fill="url(#sofaGrad)" stroke="#1e3a8a" strokeWidth="1.5" />
+              {/* Reposabrazos izquierdo */}
+              <rect x="184" y="92" width="14" height="64" rx="4" fill="#1e3a8a" stroke="#172554" strokeWidth="1" />
+              {/* Reposabrazos derecho */}
+              <rect x="250" y="92" width="14" height="64" rx="4" fill="#1e3a8a" stroke="#172554" strokeWidth="1" />
+              {/* Cojines de asiento */}
+              <rect x="198" y="116" width="25" height="40" rx="3" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1" />
+              <rect x="224" y="116" width="25" height="40" rx="3" fill="#2563eb" stroke="#1e3a8a" strokeWidth="1" />
+              {/* Costuras decorativas */}
+              <line x1="223" y1="78" x2="223" y2="114" stroke="#60a5fa" strokeWidth="1" strokeDasharray="3,2" />
+              {/* Patas del sofá */}
+              <rect x="188" y="152" width="5" height="5" fill="#78350f" />
+              <rect x="254" y="152" width="5" height="5" fill="#78350f" />
+              {/* Etiqueta */}
+              <rect x="208" y="142" width="30" height="11" rx="2" fill="#1e3a8a" />
+              <text x="214" y="150" fontSize="7" fontWeight="bold" fill="#ffffff">SOFÁ</text>
+            </g>
+          )}
+
+          {/* =========================================================================
+              5. CAMA / COLCHÓN PROTEGIDO (Solo en 20 pies, 40 pies y con Vehículo)
+             ========================================================================= */}
+          {(variant === '20' || variant === '40' || variant === 'withVehicle') && (
+            <g id="cama-colchon">
+              {/* Colchón parado verticalmente con plástico protector azul */}
+              <rect x="268" y="24" width="52" height="132" rx="4" fill="url(#bedGrad)" stroke="#0284c7" strokeWidth="2" />
+              {/* Bandas protectoras de embalaje */}
+              <rect x="268" y="44" width="52" height="10" fill="rgba(2, 132, 199, 0.25)" stroke="#0284c7" strokeWidth="0.8" />
+              <rect x="268" y="94" width="52" height="10" fill="rgba(2, 132, 199, 0.25)" stroke="#0284c7" strokeWidth="0.8" />
+              {/* Patrón acolchado */}
+              <line x1="274" y1="35" x2="314" y2="75" stroke="#cbd5e1" strokeWidth="1" />
+              <line x1="274" y1="75" x2="314" y2="35" stroke="#cbd5e1" strokeWidth="1" />
+              <line x1="274" y1="85" x2="314" y2="125" stroke="#cbd5e1" strokeWidth="1" />
+              <line x1="274" y1="125" x2="314" y2="85" stroke="#cbd5e1" strokeWidth="1" />
+              {/* Etiqueta */}
+              <rect x="272" y="142" width="44" height="11" rx="2" fill="#0284c7" />
+              <text x="275" y="150" fontSize="6.8" fontWeight="bold" fill="#ffffff">COLCHÓN/CAMA</text>
+            </g>
+          )}
+
+          {/* =========================================================================
+              6. CAJAS DE MENAJE APILADAS (ROPA, COCINA, VAJILLA, FRÁGIL)
+             ========================================================================= */}
+          <g id="cajas-mudanza">
+            {/* Si es 10 pies, las cajas van junto a la TV */}
+            {variant === '10' && (
+              <>
+                {/* Caja 1 (Abajo) */}
+                <rect x="186" y="80" width="58" height="76" rx="2" fill="url(#boxGrad1)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="186" y="108" width="58" height="12" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="190" y="86" width="34" height="14" rx="2" fill="#fff" />
+                <text x="194" y="96" fontSize="7" fontWeight="bold" fill="#b91c1c">ROPA</text>
+                {/* Caja 2 (Arriba) */}
+                <rect x="190" y="24" width="52" height="54" rx="2" fill="url(#boxGrad2)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="190" y="44" width="52" height="10" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="194" y="30" width="42" height="12" rx="2" fill="#fff" />
+                <text x="196" y="38" fontSize="6.5" fontWeight="bold" fill="#15803d">COCINA</text>
+              </>
+            )}
+
+            {/* Si es 20 pies o con Vehículo, las cajas van a continuación de la cama */}
+            {(variant === '20' || variant === 'withVehicle') && (
+              <>
+                {/* Caja Grande Inferior */}
+                <rect x="326" y="70" width="60" height="86" rx="2" fill="url(#boxGrad1)" stroke="#8f5b2b" strokeWidth="1.2" />
+                <rect x="326" y="105" width="60" height="12" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="332" y="76" width="44" height="14" rx="2" fill="#ffffff" />
+                <text x="336" y="86" fontSize="7" fontWeight="bold" fill="#b91c1c">FRÁGIL</text>
+
+                {/* Caja Mediana Inferior 2 */}
+                <rect x="390" y="82" width="62" height="74" rx="2" fill="url(#boxGrad2)" stroke="#8f5b2b" strokeWidth="1.2" />
+                <rect x="390" y="112" width="62" height="12" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="396" y="88" width="48" height="14" rx="2" fill="#ffffff" />
+                <text x="400" y="98" fontSize="7" fontWeight="bold" fill="#15803d">VAJILLA</text>
+
+                {/* Cajas Apiladas Superiores */}
+                <rect x="332" y="18" width="54" height="50" rx="2" fill="url(#boxGrad2)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="332" y="38" width="54" height="10" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="336" y="24" width="44" height="12" rx="2" fill="#ffffff" />
+                <text x="340" y="32" fontSize="6.5" fontWeight="bold" fill="#1e3a8a">LIBROS</text>
+
+                <rect x="394" y="28" width="54" height="52" rx="2" fill="url(#boxGrad1)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="394" y="48" width="54" height="10" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="398" y="34" width="44" height="12" rx="2" fill="#ffffff" />
+                <text x="404" y="42" fontSize="6.5" fontWeight="bold" fill="#b45309">ROPA</text>
+              </>
+            )}
+
+            {/* Si es 40 pies completo, cajas y muebles adicionales llenan el resto del contenedor */}
+            {variant === '40' && (
+              <>
+                {/* Conjunto 1 */}
+                <rect x="326" y="70" width="58" height="86" rx="2" fill="url(#boxGrad1)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="326" y="105" width="58" height="12" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="332" y="76" width="44" height="14" rx="2" fill="#ffffff" />
+                <text x="336" y="86" fontSize="7" fontWeight="bold" fill="#b91c1c">FRÁGIL</text>
+
+                <rect x="332" y="18" width="52" height="50" rx="2" fill="url(#boxGrad2)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="332" y="38" width="52" height="10" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+
+                {/* Comedor / Mueble Modular */}
+                <rect x="390" y="60" width="75" height="96" rx="3" fill="#78350f" stroke="#451a03" strokeWidth="1.5" />
+                <rect x="396" y="66" width="63" height="30" rx="2" fill="#92400e" stroke="#451a03" strokeWidth="1" />
+                <rect x="396" y="102" width="63" height="48" rx="2" fill="#92400e" stroke="#451a03" strokeWidth="1" />
+                <rect x="410" y="142" width="35" height="11" rx="2" fill="#451a03" />
+                <text x="414" y="150" fontSize="7" fontWeight="bold" fill="#ffffff">MUEBLE</text>
+
+                {/* TV 65" Adicional */}
+                <rect x="472" y="35" width="60" height="121" rx="2" fill="url(#tvBoxGrad)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="476" y="42" width="52" height="28" rx="2" fill="#0f172a" />
+                <text x="484" y="60" fontSize="10" fontWeight="900" fill="#38bdf8">65"</text>
+                <text x="478" y="78" fontSize="7" fontWeight="bold" fill="#0f172a">TV 65"</text>
+
+                {/* Segunda Cama */}
+                <rect x="538" y="25" width="50" height="131" rx="4" fill="url(#bedGrad)" stroke="#0284c7" strokeWidth="1.5" />
+                <rect x="542" y="142" width="42" height="11" rx="2" fill="#0284c7" />
+                <text x="545" y="150" fontSize="6.5" fontWeight="bold" fill="#ffffff">2DA CAMA</text>
+
+                {/* Cajas Apiladas Finales */}
+                <rect x="594" y="70" width="65" height="86" rx="2" fill="url(#boxGrad2)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="594" y="105" width="65" height="12" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="600" y="76" width="48" height="14" rx="2" fill="#ffffff" />
+                <text x="604" y="86" fontSize="7" fontWeight="bold" fill="#15803d">VAJILLA</text>
+
+                <rect x="664" y="65" width="68" height="91" rx="2" fill="url(#boxGrad1)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="664" y="100" width="68" height="12" fill="#fef3c7" stroke="#d4c28f" strokeWidth="0.8" />
+                <rect x="670" y="72" width="52" height="14" rx="2" fill="#ffffff" />
+                <text x="674" y="82" fontSize="7" fontWeight="bold" fill="#b91c1c">MENAJE</text>
+
+                <rect x="600" y="18" width="55" height="50" rx="2" fill="url(#boxGrad1)" stroke="#8f5b2b" strokeWidth="1" />
+                <rect x="670" y="15" width="58" height="48" rx="2" fill="url(#boxGrad2)" stroke="#8f5b2b" strokeWidth="1" />
+              </>
+            )}
+          </g>
+        </svg>
+      </div>
+    );
+  };
+
+  const renderCalculation = () => {
     let hasCamion = false;
     let totalLength = 0;
     let validVehicles = 0;
@@ -480,7 +2181,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       } else {
         let l = parseFloat(v.largo);
         let a = parseFloat(v.alto);
-        
+
         if (!isNaN(l) && l > 0) {
           if (validVehicles === 0) {
             totalLength += 0.10; // 10cm de separación con la pared frontal
@@ -498,154 +2199,585 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     });
 
     const isMissingLengths = vehicles.some(v => v.tipoBase === 'Vehículo' && (isNaN(parseFloat(v.largo)) || parseFloat(v.largo) <= 0));
-    
-    const containerText40 = requireHC ? "1 Contenedor de 40' HC" : "1 Contenedor de 40' Estándar";
-    const multiContainerText = requireHC ? `Múltiples contenedores (${Math.ceil(totalLength / 12.0)}x 40' HC)` : `Múltiples contenedores (${Math.ceil(totalLength / 12.0)}x 40' Estándar)`;
 
-    // Lista de vehículos válidos para visualizar
-    const vehiclesToRender = vehicles.filter(v => v.tipoBase === 'Vehículo' && !isNaN(parseFloat(v.largo)) && parseFloat(v.largo) > 0);
-    const containerCapacity = (totalLength <= 5.9 && !hasCamion) ? 5.9 : 12.0;
-    
-    let currentRenderLeft = 0.10; // Metros acumulados, iniciando con 10cm de pared
+    // Contenedor siempre activo: capacidad según vehículos o selección de tamaño
+    const hasVehiclesToRender = vehicles.some(v => v.tipoBase === 'Vehículo' && !isNaN(parseFloat(v.largo)) && parseFloat(v.largo) > 0);
+
+    // === CÁLCULO SOLO VEHÍCULOS (página de Vehículos, sin menaje): 40' (12.0 m) o 45' HC (13.55 m) si se pasa ===
+    const CONTAINER_40_M = 12.0;   // largo interior útil de un 40'
+    const CONTAINER_45_M = 13.55;  // largo interior útil de un 45' HC
+    const FRONT_GAP_M = 0.10;      // separación con la pared frontal
+    const BETWEEN_GAP_M = 0.33;    // separación entre vehículos (1 pie / 33 cm)
+    const vehiclesInBox = vehicles
+      .filter(v => v.tipoBase !== 'Camión' && !isNaN(parseFloat(v.largo)) && parseFloat(v.largo) > 0)
+      .slice(0, 2)
+      .map(v => ({ ...v, lenM: parseFloat(v.largo) + (v.defensa ? 0.30 : 0), altoM: parseFloat(v.alto) || 1.6 }));
+    const usedM = vehiclesInBox.length
+      ? FRONT_GAP_M + vehiclesInBox.reduce((s, v) => s + v.lenM, 0) + BETWEEN_GAP_M * (vehiclesInBox.length - 1)
+      : 0;
+    const is45Container = usedM > CONTAINER_40_M;
+    const vehContainerFt = is45Container ? 45 : 40;
+    const vehContainerM = is45Container ? CONTAINER_45_M : CONTAINER_40_M;
+    const vehContainerName = is45Container ? "45' HC" : "40'";
+    const isOverCapacity = usedM > CONTAINER_45_M;
+    const fitScale = isOverCapacity ? CONTAINER_45_M / usedM : 1; // si supera incluso 45', se comprime y se avisa
+    const mToPct = (m) => (m * fitScale / vehContainerM) * 88;
+    const vehicleImg = (v) => (v.altoM > 1.80 || v.lenM > 5.2) ? '/pickup.jpg' : (v.altoM < 1.55 ? '/carro.jpg' : '/crossover.jpg');
+
+    const headerLabel = isVehicleMode
+      ? (hasVehiclesToRender
+        ? `✓ Contenedor de ${vehContainerName} (${vehContainerM.toFixed(is45Container ? 2 : 1)} m)`
+        : "Contenedor de 40' (12.0 m)")
+      : hasVehiclesToRender
+        ? "✓ Contenedor de 40' (Vehículo + Menaje)"
+        : (containerSize === 'pallet'
+          ? `✓ ${palletCount} Pallet${palletCount === 1 ? '' : 's'} (Carga Paletizada)`
+          : (containerSize === '40_nor'
+            ? "✓ Contenedor de 40' NOR"
+            : (containerSize ? `✓ Contenedor de ${containerSize}' (Menaje de Casa)` : 'Contenedor')));
+
+    // Dibujo del contenedor + leyenda (se usa en el panel y en el popup de zoom)
+    const drawing = (
+      <>
+        {/* CONTENEDOR SIEMPRE DIBUJADO */}
+        <div style={{ width: '100%', position: 'relative', borderRadius: '4px', overflow: 'hidden', border: '1px solid var(--border-color)', backgroundColor: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+          <img src="/contenedor.jpeg" alt="Contenedor Marítimo" style={{ width: '100%', height: 'auto', display: 'block' }} />
+
+          {/* CASO A: CUANDO HAY VEHÍCULO -> Menaje primero (Refrigeradora, Cocina, TV 75", Sofá, Cama, Cajas) + 1 pie de distancia + Vehículo */}
+          {hasVehiclesToRender ? (() => {
+            const firstVeh = vehicles.find(v => v.tipoBase === 'Vehículo' && !isNaN(parseFloat(v.largo)) && parseFloat(v.largo) > 0);
+            const vehLen = (parseFloat(firstVeh?.largo) || 4.6) + (firstVeh?.defensa ? 0.30 : 0);
+            const vehHeight = parseFloat(firstVeh?.alto) || 1.6;
+            const oneFootMeters = 0.33; // 1 pie = 33 cm
+
+            // Menaje toma el espacio frontal restante
+            const boxesLength = Math.max(2.8, 12.0 - vehLen - oneFootMeters);
+            const boxesWidthPercent = (boxesLength / 12.0) * 88;
+
+            // Separador de 1 pie de distancia
+            const gapWidthPercent = (oneFootMeters / 12.0) * 88; // ~2.2%
+            const gapLeftPercent = 6 + boxesWidthPercent;
+
+            // Vehículo se posiciona después de la separación de 1 pie
+            const vehicleLeftPercent = gapLeftPercent + gapWidthPercent;
+            const vehicleWidthPercent = (vehLen / 12.0) * 88;
+
+            let imgSrc = '/crossover.jpg';
+            if (vehHeight > 1.80 || vehLen > 5.2) imgSrc = '/pickup.jpg';
+            else if (vehHeight < 1.55) imgSrc = '/carro.jpg';
+
+            return (
+              <>
+                {/* 1. Menaje de Casa Completo (PRIMERO, AL FRENTE: Refrigeradora, Cocina, TV 75", Sofá, Cama y Cajas) */}
+                <HouseholdGoodsVisual
+                  leftPercent="6%"
+                  widthPercent={boxesWidthPercent}
+                  heightPercent="66%"
+                  variant="withVehicle"
+                />
+
+                {/* 2. Separación reglamentaria de 1 pie de distancia */}
+                <div style={{
+                  position: 'absolute',
+                  bottom: '12%',
+                  left: `${gapLeftPercent}%`,
+                  width: `${Math.max(gapWidthPercent, 2)}%`,
+                  height: '66%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderLeft: '2px dashed #f59e0b',
+                  borderRight: '2px dashed #f59e0b',
+                  background: 'rgba(245, 158, 11, 0.15)',
+                  zIndex: 3
+                }}>
+                  <div style={{
+                    transform: 'rotate(-90deg)',
+                    whiteSpace: 'nowrap',
+                    fontSize: '9px',
+                    fontWeight: 800,
+                    color: '#b45309',
+                    letterSpacing: '0.2px'
+                  }}>
+                    1 pie (33 cm)
+                  </div>
+                </div>
+
+                {/* 3. Vehículo (DESPUÉS DEL MENAJE Y DEL 1 PIE DE DISTANCIA) */}
+                <div style={{
+                  position: 'absolute',
+                  bottom: '12%',
+                  left: `${vehicleLeftPercent}%`,
+                  width: `${vehicleWidthPercent}%`,
+                  height: '65%',
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  justifyContent: 'center',
+                  pointerEvents: 'none',
+                  zIndex: 2
+                }}>
+                  <img
+                    src={imgSrc}
+                    alt={`Vehículo ${firstVeh?.marca || ''} ${firstVeh?.modelo || ''}`}
+                    style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', filter: 'drop-shadow(2px 4px 6px rgba(0,0,0,0.3))' }}
+                  />
+                </div>
+              </>
+            );
+          })() : (
+            /* CASO B: SOLO MENAJE O PALLET (SIN VEHÍCULOS) */
+            containerSize ? (() => {
+              // Pallet estándar USA (GMA): 48" x 40" (1.22 m x 1.02 m)
+              // Ancho interior contenedor: 2.35 m (92.5") -> caben 2 pallets a lo ancho (2 x 1.02 m = 2.04 m)
+              // Largo interior contenedor 40': 12.03 m -> caben 10 filas de fondo (máx. 20 pallets en piso)
+              const PALLETS_PER_ROW = 2;
+              const MAX_ROWS_40 = 10;
+              const palletRows = Math.min(MAX_ROWS_40, Math.ceil(Math.max(1, palletCount) / PALLETS_PER_ROW));
+              const boxesPercent = containerSize === 'pallet'
+                ? Number(((palletRows / MAX_ROWS_40) * 88).toFixed(2))
+                : (containerSize === '10' ? 28 : (containerSize === '20' ? 52 : 88));
+              return (
+                <>
+                  {containerSize === 'pallet' ? (
+                    <div style={{
+                      position: 'absolute',
+                      bottom: '12%',
+                      left: '6%',
+                      width: `${boxesPercent}%`,
+                      height: '58%',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      gap: '1px',
+                      pointerEvents: 'none',
+                      zIndex: 2
+                    }}>
+                      {Array.from({ length: palletRows }).map((_, rowIdx) => {
+                        const remaining = palletCount - rowIdx * PALLETS_PER_ROW;
+                        const inThisRow = Math.min(PALLETS_PER_ROW, remaining);
+                        return (
+                          <div key={`p-row-${rowIdx}`} style={{ width: `${100 / palletRows}%`, height: '100%', display: 'flex', alignItems: 'flex-end' }}>
+                            <svg viewBox="0 0 130 148" width="100%" height="100%" preserveAspectRatio="none" style={{ filter: 'drop-shadow(1px 3px 4px rgba(0,0,0,0.3))' }}>
+                              {/* 2º pallet al fondo (a lo ancho del contenedor) cuando la fila lleva 2 */}
+                              {inThisRow === 2 && (
+                                <g opacity="0.72">
+                                  <rect x="20" y="8" width="102" height="94" rx="3" fill="#c58d55" stroke="#78350f" strokeWidth="2" />
+                                  <rect x="18" y="102" width="106" height="8" rx="1" fill="#92400e" />
+                                </g>
+                              )}
+                              {/* Pallet frontal de la fila */}
+                              <rect x="8" y="22" width="50" height="46" rx="2" fill="#e5a96d" stroke="#8f5b2b" strokeWidth="2" />
+                              <rect x="60" y="22" width="50" height="46" rx="2" fill="#dfa76f" stroke="#8f5b2b" strokeWidth="2" />
+                              <rect x="8" y="70" width="50" height="46" rx="2" fill="#d4955a" stroke="#8f5b2b" strokeWidth="2" />
+                              <rect x="60" y="70" width="50" height="46" rx="2" fill="#e8b47e" stroke="#8f5b2b" strokeWidth="2" />
+                              {/* Film plástico envolviendo */}
+                              <rect x="6" y="20" width="106" height="98" rx="3" fill="rgba(186, 230, 253, 0.22)" stroke="#38bdf8" strokeWidth="2" strokeDasharray="5,3" />
+                              {/* Tarima de madera */}
+                              <rect x="4" y="118" width="110" height="8" rx="1" fill="#b45309" stroke="#78350f" strokeWidth="1.5" />
+                              <rect x="8" y="126" width="16" height="10" fill="#92400e" />
+                              <rect x="51" y="126" width="16" height="10" fill="#92400e" />
+                              <rect x="94" y="126" width="16" height="10" fill="#92400e" />
+                              <rect x="4" y="136" width="110" height="6" rx="1" fill="#b45309" />
+                              {/* Etiqueta: cuántos pallets van a lo ancho en esta fila (1x o 2x) */}
+                              <rect x="26" y="56" width="66" height="26" rx="4" fill="#0f172a" opacity="0.9" />
+                              <text x="59" y="74" textAnchor="middle" fontSize="16" fontWeight="900" fill="#ffffff">
+                                {inThisRow === 2 ? '2×' : '1×'}
+                              </text>
+                            </svg>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <HouseholdGoodsVisual
+                      leftPercent="6%"
+                      widthPercent={boxesPercent}
+                      heightPercent="68%"
+                      variant={containerSize === '45' || containerSize === '40_nor' ? '40' : containerSize}
+                    />
+                  )}
+                  {boxesPercent < 88 && (
+                    <div style={{
+                      position: 'absolute',
+                      bottom: '12%',
+                      left: `${6 + boxesPercent}%`,
+                      width: `${88 - boxesPercent}%`,
+                      height: '66%',
+                      border: '2px dashed rgba(100, 116, 139, 0.35)',
+                      background: 'rgba(100, 116, 139, 0.05)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'rgba(71, 85, 105, 0.65)',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      textAlign: 'center',
+                      padding: '4px'
+                    }}>
+                      Espacio disponible en contenedor
+                    </div>
+                  )}
+                </>
+              );
+            })() : (
+              /* CASO C: SIN SELECCIÓN AÚN -> Invita a seleccionar */
+              <div style={{
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                background: 'rgba(15, 23, 42, 0.75)',
+                color: '#ffffff',
+                padding: '0.65rem 1.25rem',
+                borderRadius: '8px',
+                textAlign: 'center',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                backdropFilter: 'blur(4px)',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+              }}>
+                👆 Selecciona una opción arriba (10, 20 o 40 Pies) o agrega un vehículo
+              </div>
+            )
+          )}
+        </div>
+
+        {!hasVehiclesToRender && containerSize === 'pallet' && (() => {
+          const filas = Math.ceil(Math.max(1, palletCount) / 2);
+          const largoUsadoM = Math.min(12.0, filas * 1.22);
+          return (
+            <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', fontSize: '0.73rem' }}>
+              <span style={{ background: 'var(--bg-color)', border: '1px solid var(--border-color)', padding: '2px 6px', borderRadius: '4px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Pallet USA 48"&times;40" (1.22&times;1.02 m)
+              </span>
+              <span style={{ background: 'rgba(37, 99, 235, 0.1)', border: '1px solid rgba(37, 99, 235, 0.3)', padding: '2px 6px', borderRadius: '4px', fontWeight: 700, color: 'var(--accent-color)' }}>
+                2 por fila (ancho 2.35 m) · {filas} fila{filas === 1 ? '' : 's'} ({largoUsadoM.toFixed(2)} m / 12.0 m)
+              </span>
+            </div>
+          );
+        })()}
+
+        {hasVehiclesToRender && (() => {
+          const firstVeh = vehicles.find(v => v.tipoBase === 'Vehículo' && !isNaN(parseFloat(v.largo)) && parseFloat(v.largo) > 0);
+          const vehLenM = (parseFloat(firstVeh?.largo) || 4.6) + (firstVeh?.defensa ? 0.30 : 0);
+          const sepM = 0.33;
+          const menajeM = Math.max(0, 12.0 - vehLenM - sepM);
+          const vehFeet = Math.ceil(vehLenM / 0.3048);
+          const menajeFeet = Math.max(0, 40 - vehFeet - 1);
+          const fmtDim = (feet, m) => `${feet} pies · ${m.toFixed(2)} m (${Math.round(m * 100)} cm)`;
+          return (
+            <div style={{
+              marginTop: '0.55rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.28rem',
+              padding: '0.5rem 0.65rem',
+              background: 'var(--bg-color)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '7px',
+              fontSize: '0.73rem'
+            }}>
+              <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '0.78rem', marginBottom: '1px' }}>
+                Espacios
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', whiteSpace: 'nowrap' }}>
+                <span style={{ color: '#15803d', fontWeight: 700 }}>Menaje:</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{fmtDim(menajeFeet, menajeM)}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', whiteSpace: 'nowrap' }}>
+                <span style={{ color: '#b45309', fontWeight: 700 }}>Espacio:</span>
+                <strong style={{ color: 'var(--text-primary)' }}>1 pie · 0.33 m (33 cm)</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', whiteSpace: 'nowrap' }}>
+                <span style={{ color: 'var(--accent-color)', fontWeight: 700 }}>Vehículo:</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{fmtDim(vehFeet, vehLenM)}</strong>
+              </div>
+            </div>
+          );
+        })()}
+      </>
+    );
+
+    // === DIBUJO SOLO VEHÍCULOS (página de Vehículos, sin menaje): 40' o 45' HC ===
+    const vehicleDrawing = (
+      <>
+        <div style={{ width: '100%', position: 'relative', borderRadius: '4px', overflow: 'hidden', border: '1px solid var(--border-color)', backgroundColor: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+          <img src="/contenedor.jpeg" alt={`Contenedor Marítimo de ${vehContainerName}`} style={{ width: '100%', height: 'auto', display: 'block' }} />
+
+          {/* Etiqueta clara del tamaño de contenedor sobre el dibujo */}
+          <div style={{
+            position: 'absolute',
+            top: '6px',
+            right: '8px',
+            background: is45Container ? 'rgba(37, 99, 235, 0.92)' : 'rgba(15, 23, 42, 0.85)',
+            color: '#ffffff',
+            fontSize: '10px',
+            fontWeight: 800,
+            padding: '2px 8px',
+            borderRadius: '999px',
+            letterSpacing: '0.2px',
+            zIndex: 4,
+            boxShadow: '0 2px 6px rgba(0,0,0,0.25)'
+          }}>
+            Contenedor {vehContainerName} ({vehContainerM.toFixed(is45Container ? 2 : 1)} m)
+          </div>
+
+          {vehiclesInBox.length > 0 ? (() => {
+            let cursorM = FRONT_GAP_M;
+            const items = [];
+            vehiclesInBox.forEach((v, idx) => {
+              if (idx > 0) {
+                // Separación entre vehículos
+                items.push(
+                  <div key={`gap-${v.id}`} style={{
+                    position: 'absolute', bottom: '12%', left: `${6 + mToPct(cursorM)}%`, width: `${Math.max(mToPct(BETWEEN_GAP_M), 1.5)}%`, height: '60%',
+                    borderLeft: '2px dashed #f59e0b', borderRight: '2px dashed #f59e0b', background: 'rgba(245, 158, 11, 0.15)', zIndex: 3
+                  }} />
+                );
+                cursorM += BETWEEN_GAP_M;
+              }
+              items.push(
+                <div key={v.id} style={{
+                  position: 'absolute', bottom: '12%', left: `${6 + mToPct(cursorM)}%`, width: `${mToPct(v.lenM)}%`, height: '65%',
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', pointerEvents: 'none', zIndex: 2
+                }}>
+                  <span style={{ background: 'rgba(15, 23, 42, 0.85)', color: '#fff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '3px', marginBottom: '2px', whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {idx + 1}. {`${v.marca || ''} ${v.modelo || ''}`.trim() || 'Vehículo'} · {v.lenM.toFixed(2)} m{v.llevaMercaderia ? ' 📦' : ''}
+                  </span>
+                  <div style={{ position: 'relative', width: '100%', maxHeight: '85%', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <img
+                      src={vehicleImg(v)}
+                      alt={`Vehículo ${v.marca || ''} ${v.modelo || ''}`}
+                      style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', filter: 'drop-shadow(2px 4px 6px rgba(0,0,0,0.3))' }}
+                    />
+                    {/* Cajas dibujadas en la cama del pickup o en los asientos traseros/baúl */}
+                    {v.llevaMercaderia && (() => {
+                      const img = vehicleImg(v);
+                      const isPickup = img === '/pickup.jpg';
+                      const isSedan = img === '/carro.jpg';
+                      const boxPos = isPickup
+                        ? { left: '66%', bottom: '47%', width: '28%' }   // Cama trasera del pickup
+                        : isSedan
+                        ? { left: '56%', bottom: '42%', width: '27%' }   // Asientos de atrás / baúl del sedán
+                        : { left: '57%', bottom: '44%', width: '28%' };  // Asientos de atrás / carga del SUV
+                      return (
+                        <svg
+                          viewBox="0 0 120 60"
+                          style={{
+                            position: 'absolute',
+                            bottom: boxPos.bottom,
+                            left: boxPos.left,
+                            width: boxPos.width,
+                            height: 'auto',
+                            filter: 'drop-shadow(1px 2px 3px rgba(0,0,0,0.45))',
+                            zIndex: 4
+                          }}
+                        >
+                          {/* Caja trasera izquierda */}
+                          <rect x="6" y="18" width="38" height="36" rx="3" fill="#e5a96d" stroke="#78350f" strokeWidth="2.5" />
+                          <rect x="6" y="32" width="38" height="7" fill="#fef3c7" />
+                          {/* Caja trasera derecha */}
+                          <rect x="46" y="14" width="42" height="40" rx="3" fill="#d99452" stroke="#78350f" strokeWidth="2.5" />
+                          <rect x="46" y="30" width="42" height="7" fill="#fef3c7" />
+                          {/* Caja superior apilada */}
+                          <rect x="26" y="2" width="36" height="22" rx="3" fill="#f0bc82" stroke="#78350f" strokeWidth="2.2" />
+                          <rect x="26" y="10" width="36" height="5" fill="#fef3c7" />
+                          {/* Caja derecha pequeña */}
+                          <rect x="86" y="26" width="28" height="28" rx="3" fill="#e5a96d" stroke="#78350f" strokeWidth="2.2" />
+                          <rect x="86" y="37" width="28" height="5" fill="#fef3c7" />
+                        </svg>
+                      );
+                    })()}
+                  </div>
+                </div>
+              );
+              cursorM += v.lenM;
+            });
+            return items;
+          })() : (
+            <div style={{
+              position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', background: 'rgba(15, 23, 42, 0.75)', color: '#ffffff',
+              padding: '0.65rem 1.25rem', borderRadius: '8px', textAlign: 'center', fontSize: '0.85rem', fontWeight: 600, backdropFilter: 'blur(4px)', boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
+            }}>
+              🚗 Agrega un vehículo (con su largo) para verlo dentro del contenedor
+            </div>
+          )}
+        </div>
+
+        <div style={{ marginTop: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.76rem' }}>
+          <span style={{
+            background: is45Container ? 'rgba(37, 99, 235, 0.12)' : 'rgba(22, 163, 74, 0.12)',
+            color: is45Container ? '#2563eb' : '#16a34a',
+            border: is45Container ? '1px solid rgba(37, 99, 235, 0.35)' : '1px solid rgba(22, 163, 74, 0.35)',
+            padding: '2px 7px',
+            borderRadius: '4px',
+            fontWeight: 800
+          }}>
+            📦 Tamaño: Contenedor {vehContainerFt} pies {is45Container ? 'HC ' : ''}({vehContainerM.toFixed(is45Container ? 2 : 1)} m)
+          </span>
+          <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>Espacio usado:</span>
+          <span style={{ background: 'var(--bg-color)', border: '1px solid var(--border-color)', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
+            {usedM.toFixed(2)} m de {vehContainerM.toFixed(is45Container ? 2 : 1)} m
+          </span>
+          {vehiclesInBox.length > 1 && (
+            <span style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
+              ↔ 1 pie (33 cm) entre vehículos
+            </span>
+          )}
+        </div>
+        {is45Container && !isOverCapacity && (
+          <p style={{ color: '#2563eb', fontSize: '0.82rem', margin: '0.5rem 0 0 0', fontWeight: 600 }}>
+            ℹ Al superar los 12.0 m de un contenedor de 40', se asignó automáticamente un <strong>Contenedor de 45' HC (13.55 m)</strong>.
+          </p>
+        )}
+        {isOverCapacity && (
+          <p style={{ color: '#ef4444', fontSize: '0.85rem', margin: '0.5rem 0 0 0', fontWeight: 600 }}>
+            ⚠ Los vehículos suman {usedM.toFixed(2)} m y superan incluso un contenedor de 45' HC ({CONTAINER_45_M} m).
+          </p>
+        )}
+      </>
+    );
+    const visualContent = isVehicleMode ? vehicleDrawing : drawing;
 
     return (
       <div style={{ marginTop: '0.5rem', padding: '0.75rem', background: 'var(--panel-bg)', borderRadius: '6px', border: '1px solid var(--accent-color)' }}>
-        <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Box size={16} color="var(--accent-color)" /> Espacio
-        </h3>
-        
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.5rem' }}>
+          <h3 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Box size={16} color="var(--accent-color)" /> Visualizador de Contenedor
+          </h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#3fb950' }}>{headerLabel}</span>
+            <button
+              onClick={() => setIsVisualizerZoomed(true)}
+              title="Ver en grande"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', padding: '0.3rem 0.55rem', borderRadius: '6px', border: '1px solid var(--accent-color)', background: 'var(--bg-color)', color: 'var(--accent-color)', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700, flexShrink: 0 }}
+            >
+              <Maximize2 size={14} /> Zoom
+            </button>
+          </div>
+        </div>
+
         {hasCamion && (
           <div style={{ padding: '0.5rem', background: 'rgba(218, 165, 32, 0.1)', borderLeft: '3px solid #daa520', color: 'var(--text-primary)', marginBottom: '0.5rem', fontSize: '0.85rem' }}>
             <strong>Ro-Ro:</strong> {vehicles.filter(v => v.tipoBase === 'Camión').length} camión(es) viajan Ro-Ro.
           </div>
         )}
 
-        {!isMissingLengths && validVehicles > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-                Largo: <strong style={{ color: 'var(--text-primary)' }}>{totalLength.toFixed(2)}m</strong>
-              </p>
-              
-              {totalLength <= 5.9 && !hasCamion ? (
-                <div style={{ color: '#3fb950', fontSize: '0.9rem', fontWeight: 'bold' }}>
-                  ✓ 1 Cont. 20' {requireHC ? 'HC' : ''}
-                </div>
-              ) : totalLength <= 12.0 ? (
-                <div style={{ color: '#3fb950', fontSize: '0.9rem', fontWeight: 'bold' }}>
-                  ✓ {containerText40}
-                </div>
-              ) : (
-                <div style={{ color: '#ffcc00', fontSize: '0.9rem', fontWeight: 'bold' }}>
-                  ⚠ {multiContainerText}
-                </div>
-              )}
-            </div>
-            
-            {/* Visualizador de Contenedores (Múltiples si es necesario) */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {(() => {
-                const containers = [];
-                let currentContainerVehicles = [];
-                let currentRenderLeft = 0.10;
-                
-                vehiclesToRender.forEach((v) => {
-                  let l = parseFloat(v.largo);
-                  let a = parseFloat(v.alto) || 1.6; // fallback
-                  if (v.defensa) l += 0.30;
-
-                  if (currentRenderLeft + l > containerCapacity) {
-                    containers.push(currentContainerVehicles);
-                    currentContainerVehicles = [];
-                    currentRenderLeft = 0.10;
-                  }
-
-                  currentContainerVehicles.push({
-                    ...v,
-                    renderLeft: currentRenderLeft,
-                    effectiveLength: l,
-                    effectiveHeight: a
-                  });
-
-                  currentRenderLeft += (l + 0.40);
-                });
-
-                if (currentContainerVehicles.length > 0) {
-                  containers.push(currentContainerVehicles);
-                }
-
-                return containers.map((containerVehs, cIdx) => (
-                  <div key={cIdx}>
-                    {containers.length > 1 && (
-                      <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                        Contenedor {cIdx + 1}
-                      </h4>
-                    )}
-                    <div style={{ width: '100%', position: 'relative', borderRadius: '4px', overflow: 'hidden', border: '1px solid var(--border-color)', backgroundColor: '#fff' }}>
-                      <img src="/contenedor.jpeg" alt={`Contenedor ${cIdx + 1}`} style={{ width: '100%', height: 'auto', display: 'block' }} />
-                      
-                      {containerVehs.map((v, i) => {
-                        const widthPercent = (v.effectiveLength / containerCapacity) * 88;
-                        const leftPercent = 6 + ((v.renderLeft / containerCapacity) * 88);
-                        
-                        let imgSrc = '/crossover.jpg';
-                        if (v.effectiveHeight > 1.80 || v.effectiveLength > 5.2) imgSrc = '/pickup.jpg';
-                        else if (v.effectiveHeight < 1.55) imgSrc = '/carro.jpg';
-
-                        return (
-                          <div 
-                            key={v.id} 
-                            style={{
-                              position: 'absolute',
-                              bottom: '12%', 
-                              left: `${leftPercent}%`,
-                              width: `${widthPercent}%`,
-                              height: '65%', 
-                              display: 'flex',
-                              alignItems: 'flex-end',
-                              justifyContent: 'center',
-                              pointerEvents: 'none'
-                            }}
-                          >
-                            <img 
-                              src={imgSrc} 
-                              alt={`Vehículo ${cIdx + 1}-${i + 1}`} 
-                              style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', filter: 'drop-shadow(2px 4px 6px rgba(0,0,0,0.3))' }} 
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ));
-              })()}
-            </div>
-
-
-          </div>
-        )}
+        {visualContent}
 
         {isMissingLengths && (
-          <p style={{ color: '#ef4444', fontSize: '0.85rem', margin: 0 }}>Faltan medidas de largo en algunos vehículos.</p>
+          <p style={{ color: '#ef4444', fontSize: '0.85rem', margin: '0.5rem 0 0 0' }}>Faltan medidas de largo en algunos vehículos.</p>
+        )}
+        {/* POPUP DE ZOOM: muestra el visualizador en grande */}
+        {isVisualizerZoomed && createPortal(
+          <div
+            onClick={() => setIsVisualizerZoomed(false)}
+            style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.8)', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', backdropFilter: 'blur(3px)' }}
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              style={{ width: 'min(1200px, 96vw)', maxHeight: '94vh', overflowY: 'auto', background: 'var(--panel-bg)', color: 'var(--text-primary)', borderRadius: '12px', padding: '1rem 1.25rem 1.25rem', boxShadow: '0 20px 50px rgba(0,0,0,0.45)', border: '1px solid var(--border-color)' }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '0.75rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Box size={18} color="var(--accent-color)" /> Visualizador de Contenedor
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#3fb950', marginLeft: '0.5rem' }}>{headerLabel}</span>
+                </h3>
+                <button
+                  onClick={() => setIsVisualizerZoomed(false)}
+                  title="Cerrar (Esc)"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'var(--bg-color)', color: 'var(--text-primary)', cursor: 'pointer', flexShrink: 0 }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {visualContent}
+            </div>
+          </div>,
+          document.body
         )}
       </div>
     );
   };
 
-
-  // === EVENTOS DE UBICACIÓN (MANTENIDOS) ===
+  // === EVENTOS DE UBICACIÓN (YARDAS DE PROVEEDORES EN CONTENEDORES Y VEHÍCULOS) ===
   const fetchClosestPorts = async (lat, lon) => {
-    setLoadingPorts(true);
     setClosestPorts([]);
+    setLandRoute(null);
+    setYardQuoteResults(null);
+    setOriginCoords({ lat, lon });
+
+    // Consultamos las yardas habilitadas de proveedores habilitados (misma política en Contenedores y Vehículos)
+    if (true) {
+      setLoadingPorts(true);
+      try {
+        const res = await fetch(`http://localhost:5001/api/v1/proveedores-yardas/cercanas?lat=${lat}&lng=${lon}`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.cargos) {
+            setCargosConfig(prev => ({ ...prev, ...json.cargos }));
+          }
+          const yardas = json.success && Array.isArray(json.data) ? json.data : [];
+
+          const yardasWithRoutes = await Promise.all(yardas.map(async (y) => {
+            let distance_miles = y.distance_miles;
+            let duration_minutes = null;
+            let duration_formatted = null;
+            let geometry = null;
+            try {
+              const routeRes = await fetch(`http://localhost:5001/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${y.latitude}&destinationLng=${y.longitude}`);
+              if (routeRes.ok) {
+                const routeData = await routeRes.json();
+                if (routeData.success) {
+                  distance_miles = routeData.distance_miles;
+                  duration_minutes = routeData.duration_minutes;
+                  duration_formatted = routeData.duration_formatted;
+                  geometry = routeData.geometry;
+                }
+              }
+            } catch (routeErr) {
+              console.error(`Error fetching driving route for yard ${y.nombre}:`, routeErr);
+            }
+            return {
+              ...y,
+              isYard: true,
+              unlocode: `YRD_${y.id}`,
+              name: `${y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
+              distance_miles,
+              duration_minutes,
+              duration_formatted,
+              geometry
+            };
+          }));
+
+          const filtradas = filtrarYardasViables(yardasWithRoutes);
+          const finalYardas = filtradas.map((y, idx) => ({ ...y, selected: idx === 0 }));
+          setClosestPorts(finalYardas);
+          if (onClosestPortsFound) onClosestPortsFound(finalYardas);
+        }
+      } catch (e) {
+        console.error('Error fetching enabled yards:', e);
+      } finally {
+        setLoadingPorts(false);
+      }
+      return;
+    }
+
+    if (!ENABLE_PORTS) {
+      setLoadingPorts(false);
+      if (onClosestPortsFound) onClosestPortsFound([]);
+      return;
+    }
+    setLoadingPorts(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/v1/referential/closest-ports?lat=${lat}&lng=${lon}&carrierId=5&limit=3`);
+      const res = await fetch(`http://localhost:5001/api/v1/referential/closest-ports?lat=${lat}&lng=${lon}&carrierId=5&limit=3`);
       if (res.ok) {
         const data = await res.json();
-        
+
         // Fetch driving routes for each port
         const portsWithRoutes = await Promise.all(data.map(async (port) => {
           try {
-            const routeRes = await fetch(`http://localhost:5000/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${port.latitude}&destinationLng=${port.longitude}`);
+            const routeRes = await fetch(`http://localhost:5001/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${port.latitude}&destinationLng=${port.longitude}`);
             if (routeRes.ok) {
               const routeData = await routeRes.json();
               if (routeData.success) {
@@ -658,31 +2790,82 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 };
               }
             }
-          } catch(routeErr) {
+          } catch (routeErr) {
             console.error(`Error fetching driving route for port ${port.unlocode}:`, routeErr);
           }
           return port; // fallback to straight-line if route fails
         }));
-        
+
         // Sort by road distance
         portsWithRoutes.sort((a, b) => (a.distance_miles || 9999) - (b.distance_miles || 9999));
 
-        setClosestPorts(portsWithRoutes);
+        let viablePorts = portsWithRoutes;
+        if (portsWithRoutes.length > 0) {
+          const minDist = portsWithRoutes[0].distance_miles || 0;
+          // Filtrar puertos si su distancia es más del doble, con un margen de 50 millas
+          viablePorts = portsWithRoutes.filter(p => p.distance_miles <= Math.max(minDist * 2, minDist + 50));
+        }
+
+        setClosestPorts(viablePorts);
         if (onClosestPortsFound) {
-          onClosestPortsFound(portsWithRoutes);
+          onClosestPortsFound(viablePorts);
         }
       }
-    } catch(e) {
+    } catch (e) {
       console.error("Error fetching closest ports:", e);
     } finally {
       setLoadingPorts(false);
     }
   };
 
+  const calculateLandRoute = async () => {
+    if (!originCoords) return;
+    setLoadingLandRoute(true);
+    try {
+      const destLat = 13.7025;
+      const destLon = -89.1086;
+
+      const routeRes = await fetch(`http://localhost:5001/api/v1/routes/driving?originLat=${originCoords.lat}&originLng=${originCoords.lon}&destinationLat=${destLat}&destinationLng=${destLon}`);
+      if (routeRes.ok) {
+        const routeData = await routeRes.json();
+        if (routeData.success) {
+          const days = Math.ceil(routeData.distance_miles / 500); // 500 millas diarias promedio aprox
+          setLandRoute({
+            distance_miles: routeData.distance_miles,
+            duration_formatted: routeData.duration_formatted,
+            days: days,
+            geometry: routeData.geometry
+          });
+
+          if (onClosestPortsFound) {
+            const updatedPorts = closestPorts.map(p => ({ ...p, selected: false }));
+            const elSalvadorPort = {
+              id: 'SVSAL',
+              unlocode: 'SVSAL',
+              name: 'Aduana San Bartolo',
+              latitude: destLat,
+              longitude: destLon,
+              distance_miles: routeData.distance_miles,
+              duration_formatted: routeData.duration_formatted,
+              geometry: routeData.geometry,
+              selected: true,
+              isDirectTerrestrial: true
+            };
+            onClosestPortsFound([...updatedPorts, elSalvadorPort]);
+          }
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoadingLandRoute(false);
+    }
+  };
+
   const handleZipChange = async (e) => {
     const value = e.target.value.toUpperCase();
     setZipCode(value);
-    
+
     if (/^\d{5}$/.test(value.trim())) {
       setLoadingZip(true);
       setResolvedLocation(null);
@@ -694,12 +2877,12 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
           const place = data.places[0];
           const cityName = place['place name'];
           const stateAbbr = place['state abbreviation'];
-          
+
           setCity(cityName);
           setState(stateAbbr);
           setIsZipResolved(true);
           setResolvedLocation(`${cityName}, ${stateAbbr}`);
-          
+
           fetchClosestPorts(parseFloat(place['latitude']), parseFloat(place['longitude']));
 
           if (onLocationFound) {
@@ -741,22 +2924,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
       try {
         const res = await fetch(`https://nominatim.openstreetmap.org/search?city=${encodeURIComponent(city)}&country=USA&format=json&addressdetails=1`);
         const data = await res.json();
-        
+
         const uniqueStates = [];
         const locations = [];
-        
+
         data.forEach(item => {
           const st = item.address?.state;
           if (st && !uniqueStates.includes(st)) {
-             uniqueStates.push(st);
-             locations.push({
-                state: st,
-                lat: parseFloat(item.lat),
-                lon: parseFloat(item.lon)
-             });
+            uniqueStates.push(st);
+            locations.push({
+              state: st,
+              lat: parseFloat(item.lat),
+              lon: parseFloat(item.lon)
+            });
           }
         });
-        
+
         setPossibleStates(locations);
         setState('');
         setResolvedLocation(null);
@@ -774,7 +2957,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
     setState(loc.state);
     setResolvedLocation(`${city}, ${loc.state}`);
     setPossibleStates([]);
-    
+
     if (onLocationFound) {
       onLocationFound({
         city: city,
@@ -812,83 +2995,179 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
   return (
     <div style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', color: 'var(--text-primary)', paddingBottom: '1rem' }}>
-      
-      {/* LOGO FIJO */}
-      <div style={{ 
-        position: 'sticky', 
-        top: '-0.75rem', 
-        background: 'var(--panel-bg)', // coincidir con el fondo para ocultar lo que sube
-        zIndex: 10,
-        display: 'flex', 
-        justifyContent: 'center', 
-        padding: '0.5rem 0',
-        marginBottom: '0.25rem',
-        borderBottom: resolvedLocation ? '1px solid var(--border-color)' : 'none',
-        transition: 'all 0.3s ease'
-      }}>
-        <img className="theme-aware-logo" alt="Tramitadora SS Logo" style={{ 
-          width: '250px', 
-          height: 'auto', 
-          borderRadius: '8px', 
-          objectFit: 'contain',
-          transition: 'width 0.3s ease'
-        }} />
-      </div>
 
-      {/* Sección 0: Cliente */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <User size={20} color="var(--accent-color)" />
-            <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600 }}>Cliente</h2>
-          </div>
-          <button 
-            onClick={() => {
-              setBackupClient({ clientName, telefono, dui, estatusMigratorio, ubicacionActual, contactoAlternoNombre, contactoAlternoTelefono, usaTercero, nombreTercero, parentescoTercero, usaCuarto, nombreCuarto, parentescoCuarto, fechaCotizacion });
-              setIsClientModalOpen(true);
-            }}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold' }}>
-            {clientName || dui ? 'Editar' : <><Plus size={14} /> Agregar</>}
-          </button>
+      {/* LOGO FIJO (solo escritorio; oculto en celular para aprovechar espacio) */}
+      {!isMobile && (
+        <div style={{
+          position: 'sticky',
+          top: '-0.75rem',
+          background: 'var(--panel-bg)', // coincidir con el fondo para ocultar lo que sube
+          zIndex: 10,
+          display: 'flex',
+          justifyContent: 'center',
+          padding: '0.5rem 0',
+          marginBottom: '0.25rem',
+          borderBottom: resolvedLocation ? '1px solid var(--border-color)' : 'none',
+          transition: 'all 0.3s ease'
+        }}>
+          <img src="/logo-sansalvador-logistics.jpg" alt="San Salvador Logistics" style={{
+            width: '100%',
+            maxWidth: '320px',
+            height: 'auto',
+            borderRadius: '8px',
+            objectFit: 'contain',
+            display: 'block',
+            transition: 'width 0.3s ease'
+          }} />
         </div>
-        
-        {clientName || dui ? (
-          <div 
-            onClick={() => {
-              setBackupClient({ clientName, telefono, dui, estatusMigratorio, ubicacionActual, contactoAlternoNombre, contactoAlternoTelefono, usaTercero, nombreTercero, parentescoTercero, usaCuarto, nombreCuarto, parentescoCuarto, fechaCotizacion });
-              setIsClientModalOpen(true);
-            }}
-            style={{ padding: '0.5rem 0.75rem', background: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            {clientName && <div style={{ fontWeight: 'bold', fontSize: '0.95rem', color: 'var(--text-primary)' }}>{clientName}</div>}
-            {(telefono || dui) && (
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                {telefono && <span>📞 {telefono}</span>}
-                {telefono && dui && <span style={{ margin: '0 0.5rem' }}>|</span>}
-                {dui && <span>💳 {dui}</span>}
-              </div>
-            )}
-          </div>
-        ) : (
-          <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            No se ha asignado un cliente.
-          </p>
-        )}
-      </div>
-      
-      <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '0.25rem 0' }} />
+      )}
 
-      {/* Sección 1: Ubicación */}
+      {/* Sección 0: Cliente (oculta por ahora: SHOW_CLIENT_SECTION) */}
+      {SHOW_CLIENT_SECTION && (<>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <User size={20} color="var(--accent-color)" />
+              <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600 }}>Cliente</h2>
+            </div>
+            <button
+              onClick={() => {
+                setBackupClient({ clientName, telefono, dui, estatusMigratorio, ubicacionActual, contactoAlternoNombre, contactoAlternoTelefono, usaTercero, nombreTercero, parentescoTercero, usaCuarto, nombreCuarto, parentescoCuarto, fechaCotizacion, tipoContenedor });
+                setIsClientModalOpen(true);
+              }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold' }}>
+              {clientName || dui ? 'Editar' : <><Plus size={14} /> Agregar</>}
+            </button>
+          </div>
+
+          {clientName || dui ? (
+            <div
+              onClick={() => {
+                setBackupClient({ clientName, telefono, dui, estatusMigratorio, ubicacionActual, contactoAlternoNombre, contactoAlternoTelefono, usaTercero, nombreTercero, parentescoTercero, usaCuarto, nombreCuarto, parentescoCuarto, fechaCotizacion, tipoContenedor });
+                setIsClientModalOpen(true);
+              }}
+              style={{ padding: '0.5rem 0.75rem', background: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              {clientName && <div style={{ fontWeight: 'bold', fontSize: '0.95rem', color: 'var(--text-primary)' }}>{clientName}</div>}
+              {(telefono || dui) && (
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  {telefono && <span>📞 {telefono}</span>}
+                  {telefono && dui && <span style={{ margin: '0 0.5rem' }}>|</span>}
+                  {dui && <span>💳 {dui}</span>}
+                </div>
+              )}
+              {tipoContenedor && (
+                <div style={{ fontSize: '0.85rem', color: 'var(--accent-color)', fontWeight: 500 }}>
+                  📦 Desea contenedor de {tipoContenedor === '20 o 40' ? "20' o 40'" : tipoContenedor + "'"}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              No se ha asignado un cliente.
+            </p>
+          )}
+        </div>
+
+        <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '0.25rem 0' }} />
+      </>)}
+
+      {/* BARRA DE PASOS (TABS) - CONTENEDORES (4 pasos) Y VEHÍCULOS (3 pasos) */}
       {(() => {
+        const hasContainerDest = containerDestCode === 'SV'
+          ? Boolean(svDepartamento && svMunicipio && svDistrito)
+          : Boolean(containerDestCode);
+        const step1Done = Boolean(
+          resolvedLocation ||
+          /^\d{5}$/.test((zipCode || '').trim()) ||
+          ((city || '').trim() && (state || '').trim())
+        ) && (isVehicleMode ? Boolean(selectedDestCountry) : hasContainerDest);
+        const step2Done = Boolean(containerSize);
+        const step3Done = vehicles.length > 0;
+        const step4Done = Boolean(yardQuoteResults && yardQuoteResults.yardas && yardQuoteResults.yardas.length > 0);
+        const tabs = isVehicleMode
+          ? [
+            { step: 1, num: 1, label: 'Ubicación', done: step1Done },
+            { step: 3, num: 2, label: 'Vehículos', done: step3Done },
+            { step: 4, num: 3, label: 'Cotizar', done: step4Done }
+          ]
+          : [
+            { step: 1, num: 1, label: 'Ubicación', done: step1Done },
+            { step: 2, num: 2, label: 'Espacio', done: step2Done },
+            { step: 3, num: 3, label: 'Vehículo', done: step3Done },
+            { step: 4, num: 4, label: 'Cotizar', done: step4Done }
+          ];
+        return (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
+            gap: '4px',
+            background: 'var(--bg-color)',
+            padding: '4px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-color)',
+            marginBottom: '0.35rem'
+          }}>
+            {tabs.map((t) => {
+              const isActive = containerStep === t.step;
+              const isTabBlocked =
+                (!step1Done && t.step !== 1) ||
+                (isVehicleMode && t.step === 4 && vehicles.length === 0);
+              return (
+                <button
+                  key={t.step}
+                  type="button"
+                  disabled={isTabBlocked}
+                  onClick={() => {
+                    if (!isTabBlocked) setContainerStep(t.step);
+                  }}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '2px',
+                    padding: '0.42rem 0.2rem',
+                    borderRadius: '7px',
+                    border: isActive ? '1.5px solid var(--accent-color)' : '1px solid transparent',
+                    background: isActive ? 'rgba(37, 99, 235, 0.14)' : 'transparent',
+                    color: isActive ? 'var(--accent-color)' : 'var(--text-secondary)',
+                    cursor: isTabBlocked ? 'not-allowed' : 'pointer',
+                    opacity: isTabBlocked ? 0.45 : 1,
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <span style={{
+                    width: '20px',
+                    height: '20px',
+                    borderRadius: '50%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    background: isActive ? 'var(--accent-color)' : (t.done ? '#16a34a' : 'var(--border-color)'),
+                    color: (isActive || t.done) ? '#ffffff' : 'var(--text-secondary)'
+                  }}>
+                    {t.done && !isActive ? '✓' : t.num}
+                  </span>
+                  <span style={{ fontSize: '0.7rem', fontWeight: isActive ? 800 : 600, whiteSpace: 'nowrap' }}>
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
+
+      {/* Sección 1: Ubicación (Tab 1) */}
+      {containerStep === 1 && (() => {
         const isClientValid = Boolean(clientName);
-        
+
         return (
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <MapPin size={20} color="var(--accent-color)" />
-                <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: 'inherit' }}>Origen (USA)</h2>
-              </div>
-              {resolvedLocation && (
+            {resolvedLocation && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.25rem' }}>
                 <button onClick={() => {
                   setZipCode('');
                   setCity('');
@@ -898,26 +3177,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 }} style={{ background: 'transparent', border: 'none', color: '#3b82f6', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.85rem' }}>
                   Editar
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
             {!resolvedLocation ? (
               <>
-                <p style={{ fontSize: '1.05rem', color: 'var(--text-secondary)', marginBottom: '1rem', lineHeight: '1.5' }}>
-                  Ingresa el <strong>Código ZIP (5 dígitos)</strong> o si no lo tienes, ingresa la <strong>Ciudad</strong>.
-                </p>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                   {/* ZIP Code */}
                   <div style={{ position: 'relative' }}>
                     <MapPin size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       maxLength={5}
                       value={zipCode}
                       onChange={handleZipChange}
                       style={inputStyle}
-                      placeholder="Ej. 77375"
+                      placeholder="Código ZIP"
                     />
                     {loadingZip && (
                       <div style={{ position: 'absolute', right: '1rem', top: '50%', transform: 'translateY(-50%)' }}>
@@ -930,8 +3205,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     {/* City */}
                     <div style={{ position: 'relative', flex: 1 }}>
                       <Building size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-                      <input 
-                        type="text" 
+                      <input
+                        type="text"
                         value={city}
                         onChange={(e) => setCity(e.target.value.toUpperCase())}
                         disabled={isZipResolved}
@@ -948,8 +3223,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     {/* State */}
                     <div style={{ position: 'relative', flex: 1 }}>
                       <Map size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-                      <input 
-                        type="text" 
+                      <input
+                        type="text"
                         value={state}
                         readOnly
                         style={disabledStyle}
@@ -964,7 +3239,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     <p style={{ fontSize: '1rem', color: 'var(--text-secondary)', margin: '0 0 10px 0' }}>Encontré esta ciudad en varios estados. ¿Cuál es?</p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {possibleStates.map((loc, i) => (
-                        <button 
+                        <button
                           key={i}
                           onClick={() => handleStateSelect(loc)}
                           style={{ background: 'var(--bg-color)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', padding: '6px 12px', borderRadius: '15px', cursor: 'pointer', fontSize: '1rem' }}
@@ -988,108 +3263,1706 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
       <hr style={{ border: 'none', borderTop: '1px solid var(--border-color)', margin: '0' }} />
 
-      {/* Puertos Cercanos */}
-      {closestPorts && closestPorts.length > 0 && (
-        <div style={{ marginTop: '0.5rem', marginBottom: '0.5rem' }}>
-          <h3 style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: '0.5rem' }}>Opciones Terrestres Sugeridas</h3>
-          <div style={{ background: 'var(--panel-bg)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              <thead>
-                <tr style={{ background: 'rgba(255, 255, 255, 0.05)', borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
-                  <th style={{ padding: '0.5rem' }}>Puerto</th>
-                  <th style={{ padding: '0.5rem', textAlign: 'right' }}>Millas</th>
-                  <th style={{ padding: '0.5rem', textAlign: 'right' }}>Tiempo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {closestPorts.map((port, idx) => (
-                  <tr 
-                    key={idx}
-                    onClick={() => {
-                      if (onClosestPortsFound) {
-                        const updatedPorts = closestPorts.map(p => ({
-                          ...p,
-                          selected: p.id === port.id || p.unlocode === port.unlocode
-                        }));
-                        setClosestPorts(updatedPorts);
-                        onClosestPortsFound(updatedPorts);
-                      }
-                    }}
-                    style={{ 
-                      borderBottom: '1px solid var(--border-color)', 
-                      cursor: 'pointer', 
-                      background: port.selected ? 'rgba(0, 229, 255, 0.1)' : 'transparent', 
-                      transition: 'background 0.2s' 
-                    }}
-                    onMouseEnter={(e) => { if (!port.selected) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)' }}
-                    onMouseLeave={(e) => { if (!port.selected) e.currentTarget.style.background = 'transparent' }}
-                  >
-                    <td style={{ padding: '0.5rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>{port.name}</td>
-                    <td style={{ padding: '0.5rem', textAlign: 'right' }}>{port.distance_miles ? port.distance_miles.toFixed(1) + ' mi' : '...'}</td>
-                    <td style={{ padding: '0.5rem', textAlign: 'right' }}>{port.duration_formatted || '...'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* Destino del Contenedor (solo en pantalla de Contenedores, Tab 1) */}
+      {!isVehicleMode && containerStep === 1 && (() => {
+        const distritosConMunicipio = svDepartamento && EL_SALVADOR_GEO[svDepartamento]
+          ? Object.entries(EL_SALVADOR_GEO[svDepartamento])
+              .flatMap(([municipio, distritos]) => distritos.map((distrito) => ({ distrito, municipio })))
+              .sort((a, b) => a.distrito.localeCompare(b.distrito, 'es'))
+          : [];
+        const selectStyle = {
+          width: '100%',
+          padding: '0.52rem 0.65rem',
+          borderRadius: '7px',
+          border: '1px solid var(--border-color)',
+          background: 'var(--bg-color)',
+          color: 'var(--text-primary)',
+          fontSize: '0.84rem',
+          fontWeight: 600,
+          outline: 'none'
+        };
+        const handleSelectContainerDest = (codigo) => {
+          setContainerDestCode(codigo);
+          if (codigo !== 'SV') {
+            setSvDepartamento('');
+            setSvMunicipio('');
+            setSvDistrito('');
+            setSvAduanaRoute(null);
+          }
+          const allowedByDest = {
+            SV: ['pallet', '10', '20', '40'],
+            GT_CITY: ['pallet', '10', '20', '40', '45'],
+            GT_PB: ['40', '40_nor', '45']
+          };
+          const allowed = allowedByDest[codigo] || ['pallet', '10', '20', '40'];
+          if (containerSize && !allowed.includes(containerSize)) {
+            setContainerSize('');
+          }
+        };
+        return (
+          <div style={{
+            padding: '0.65rem 0.75rem',
+            background: 'var(--panel-bg)',
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)',
+            marginTop: '0.25rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <MapPin size={16} color="var(--accent-color)" />
+              <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Destino del Contenedor
+              </span>
+            </div>
+
+            {/* Lista desplegable de Destino (El Salvador, Ciudad de Guatemala, Puerto Barrios) */}
+            <select
+              value={containerDestCode}
+              onChange={(e) => handleSelectContainerDest(e.target.value)}
+              style={selectStyle}
+            >
+              <option value="">Selecciona destino...</option>
+              {CONTAINER_DESTINATIONS.map((dest) => (
+                <option key={dest.codigo} value={dest.codigo}>
+                  {dest.nombre}
+                </option>
+              ))}
+            </select>
+
+            {/* Solo para El Salvador: Departamento -> Distrito (y autocompleta Municipio) + ruta desde Aduana San Bartolo */}
+            {containerDestCode === 'SV' && (
+              <>
+                <select
+                  value={svDepartamento}
+                  onChange={(e) => {
+                    setSvDepartamento(e.target.value);
+                    setSvMunicipio('');
+                    setSvDistrito('');
+                    setSvAduanaRoute(null);
+                  }}
+                  style={selectStyle}
+                >
+                  <option value="">Selecciona Departamento...</option>
+                  {EL_SALVADOR_DEPARTAMENTOS.map((dep) => (
+                    <option key={dep} value={dep}>{dep}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={svDistrito}
+                  disabled={!svDepartamento}
+                  onChange={(e) => {
+                    const dist = e.target.value;
+                    const match = distritosConMunicipio.find((item) => item.distrito === dist);
+                    setSvDistrito(dist);
+                    setSvMunicipio(match ? match.municipio : '');
+                    if (!dist) setSvAduanaRoute(null);
+                  }}
+                  style={{ ...selectStyle, opacity: svDepartamento ? 1 : 0.55 }}
+                >
+                  <option value="">Selecciona Distrito...</option>
+                  {distritosConMunicipio.map((item) => (
+                    <option key={`${item.municipio}-${item.distrito}`} value={item.distrito}>
+                      {item.distrito}
+                    </option>
+                  ))}
+                </select>
+
+                {svMunicipio && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '0.42rem 0.65rem',
+                    borderRadius: '7px',
+                    background: 'rgba(37, 99, 235, 0.07)',
+                    border: '1px solid rgba(37, 99, 235, 0.22)',
+                    fontSize: '0.78rem'
+                  }}>
+                    <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>Municipio:</span>
+                    <strong style={{ color: 'var(--text-primary)' }}>{svMunicipio}</strong>
+                  </div>
+                )}
+
+                {loadingSvRoute && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.78rem', color: 'var(--accent-color)', fontWeight: 600 }}>
+                    <Loader2 size={14} className="spin-animation" />
+                    <span>Calculando ruta desde Aduana San Bartolo...</span>
+                  </div>
+                )}
+
+                {svAduanaRoute && !loadingSvRoute && (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    padding: '0.5rem 0.65rem',
+                    background: 'rgba(22, 163, 74, 0.09)',
+                    border: '1px solid rgba(22, 163, 74, 0.3)',
+                    borderRadius: '7px',
+                    fontSize: '0.78rem'
+                  }}>
+                    <div>
+                      <div style={{ fontWeight: 700, color: '#15803d' }}>Desde Aduana San Bartolo</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                        hasta {svDistrito}, {svDepartamento}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '0.88rem' }}>
+                        {Number(svAduanaRoute.distance_km).toFixed(1)} km
+                      </div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                        {svAduanaRoute.duration_formatted || '...'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Destino: ¿Hacia dónde? (solo en pantalla de Vehículos, Tab 1) */}
+      {isVehicleMode && containerStep === 1 && (
+        <div style={{
+          padding: '0.65rem 0.75rem',
+          background: 'var(--panel-bg)',
+          borderRadius: '8px',
+          border: '1px solid var(--border-color)',
+          marginTop: '0.25rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.5rem' }}>
+            <Map size={16} color="var(--accent-color)" />
+            <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              País de Destino (¿Hacia dónde?)
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(2, destinationCountries.length)}, 1fr)`, gap: '0.5rem' }}>
+            {destinationCountries.map((pais) => {
+              const isSel = selectedDestCountry && selectedDestCountry.codigo === pais.codigo;
+              return (
+                <button
+                  key={pais.codigo}
+                  type="button"
+                  onClick={() => setSelectedDestCountry(pais)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.45rem',
+                    padding: '0.6rem 0.5rem',
+                    borderRadius: '8px',
+                    border: isSel ? '2px solid #16a34a' : '1px solid var(--border-color)',
+                    background: isSel ? 'rgba(22, 163, 74, 0.12)' : 'var(--bg-color)',
+                    color: isSel ? '#15803d' : 'var(--text-primary)',
+                    fontWeight: isSel ? 800 : 600,
+                    fontSize: '0.88rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {pais.bandera && <span style={{ fontSize: '1.05rem' }}>{pais.bandera}</span>}
+                  <span>{pais.nombre}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Sección 2: Vehículos */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Car size={20} color="var(--accent-color)" />
-            <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: 'inherit' }}>Vehículos</h2>
+      {/* Yardas / Puertos Cercanos (Tab 1) */}
+      {containerStep === 1 && closestPorts && closestPorts.length > 0 && (() => {
+        const isShowingYards = closestPorts.some(p => p.isYard);
+        return (
+          <div style={{ marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+            <h3 style={{ fontSize: '0.98rem', color: 'var(--text-primary)', marginBottom: '0.45rem' }}>
+              {isShowingYards ? 'Yardas Disponibles' : 'Opciones Terrestres (Más Viables)'}
+            </h3>
+            <div style={{ background: 'var(--panel-bg)', borderRadius: '6px', border: '1px solid var(--border-color)', overflow: 'hidden' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                <thead>
+                  <tr style={{ background: 'rgba(255, 255, 255, 0.05)', borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
+                    <th style={{ padding: '0.45rem 0.5rem' }}>{isShowingYards ? 'Salida desde' : 'Puerto'}</th>
+                    <th style={{ padding: '0.45rem 0.5rem', textAlign: 'right' }}>Millas</th>
+                    <th style={{ padding: '0.45rem 0.5rem', textAlign: 'right' }}>Tiempo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {closestPorts.map((port, idx) => (
+                    <tr
+                      key={port.id || idx}
+                      onClick={() => {
+                        if (onClosestPortsFound) {
+                          const updatedPorts = closestPorts.map(p => ({
+                            ...p,
+                            selected: p.id === port.id || p.unlocode === port.unlocode
+                          }));
+                          setClosestPorts(updatedPorts);
+                          onClosestPortsFound(updatedPorts);
+                        }
+                      }}
+                      style={{
+                        borderBottom: '1px solid var(--border-color)',
+                        cursor: 'pointer',
+                        background: port.selected ? 'rgba(37, 99, 235, 0.12)' : 'transparent',
+                        transition: 'background 0.2s'
+                      }}
+                      onMouseEnter={(e) => { if (!port.selected) e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)' }}
+                      onMouseLeave={(e) => { if (!port.selected) e.currentTarget.style.background = 'transparent' }}
+                    >
+                      <td style={{ padding: '0.45rem 0.5rem', color: 'var(--text-primary)' }}>
+                        <div style={{ fontWeight: 700 }}>{port.name}</div>
+                        {isShowingYards && port.proveedor_nombre && (
+                          <div style={{ fontSize: '0.64rem', color: 'var(--text-secondary)', opacity: 0.72, marginTop: '1px' }}>
+                            Operado por {port.proveedor_nombre}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: '0.45rem 0.5rem', textAlign: 'right', fontSize: '0.95rem', fontWeight: 700 }}>
+                        {port.distance_miles ? port.distance_miles.toFixed(0) + ' mi' : '...'}
+                      </td>
+                      <td style={{ padding: '0.45rem 0.5rem', textAlign: 'right', fontSize: '0.95rem', fontWeight: 700 }}>
+                        {port.duration_formatted || '...'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{
+                padding: '0.75rem',
+                borderTop: '1px solid var(--border-color)',
+                background: 'var(--bg-color)',
+                borderRadius: '0 0 8px 8px'
+              }}>
+                {landRoute ? (
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    background: 'rgba(217, 119, 6, 0.1)',
+                    padding: '0.65rem 0.85rem',
+                    borderRadius: '6px',
+                    border: '1px solid rgba(217, 119, 6, 0.3)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <Navigation size={16} color="#d97706" />
+                      <span style={{ color: '#d97706', fontWeight: 800, fontSize: '0.92rem' }}>El Salvador (Vía Terrestre)</span>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>{landRoute.distance_miles.toFixed(1)} mi</div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Aprox {landRoute.days} días de viaje</div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={calculateLandRoute}
+                    disabled={loadingLandRoute}
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem 1rem',
+                      background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+                      border: 'none',
+                      color: '#ffffff',
+                      borderRadius: '6px',
+                      cursor: loadingLandRoute ? 'not-allowed' : 'pointer',
+                      fontWeight: 700,
+                      fontSize: '0.88rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem',
+                      boxShadow: '0 2px 6px rgba(217, 119, 6, 0.25)',
+                      opacity: loadingLandRoute ? 0.7 : 1,
+                      transition: 'all 0.15s ease'
+                    }}
+                    onMouseEnter={e => { if (!loadingLandRoute) e.currentTarget.style.opacity = '0.9'; }}
+                    onMouseLeave={e => { if (!loadingLandRoute) e.currentTarget.style.opacity = '1'; }}
+                  >
+                    <Navigation size={15} />
+                    <span>{loadingLandRoute ? 'Calculando Ruta...' : 'Calcular Vía Terrestre a El Salvador'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-          <button 
-            onClick={handleAddVehicle}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold', opacity: 1 }}>
-            <Plus size={14} /> Agregar
-          </button>
-        </div>
+        );
+      })()}
 
-          <>
-            {vehicles.length === 0 && (
-              <p style={{ margin: '0 0 0.5rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-                No hay vehículos en la lista. Agrega al menos uno.
-              </p>
+      {/* Indicador de carga de distancia a yardas en Tab 1 */}
+      {containerStep === 1 && loadingPorts && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          padding: '0.6rem 0.75rem',
+          marginTop: '0.4rem',
+          background: 'rgba(37, 99, 235, 0.08)',
+          border: '1px solid rgba(37, 99, 235, 0.25)',
+          borderRadius: '8px',
+          fontSize: '0.82rem',
+          color: 'var(--accent-color)',
+          fontWeight: 600
+        }}>
+          <Loader2 size={16} className="spin-animation" />
+          <span>Calculando distancia y tiempo a la yarda más cercana...</span>
+        </div>
+      )}
+
+      {/* Resumen de distancia y tiempo antes del botón Siguiente (Tab 1) */}
+      {containerStep === 1 && (() => {
+        const hasStep1Loc = Boolean(
+          resolvedLocation ||
+          /^\d{5}$/.test((zipCode || '').trim()) ||
+          ((city || '').trim() && (state || '').trim())
+        );
+        const selYard = closestPorts.find(p => p.selected) || closestPorts[0];
+        const hasStep1Dest = isVehicleMode
+          ? Boolean(selectedDestCountry)
+          : (containerDestCode === 'SV' ? Boolean(svDepartamento && svMunicipio && svDistrito) : Boolean(containerDestCode));
+        const canNext = hasStep1Loc && hasStep1Dest && !loadingPorts && !loadingSvRoute;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+            {selYard && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                padding: '0.55rem 0.75rem',
+                background: 'rgba(37, 99, 235, 0.08)',
+                border: '1px solid rgba(37, 99, 235, 0.25)',
+                borderRadius: '8px',
+                fontSize: '0.82rem'
+              }}>
+                <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  Distancia a yarda ({selYard.name}):
+                </span>
+                <strong style={{ color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                  {selYard.distance_miles != null ? `${Number(selYard.distance_miles).toFixed(0)} mi` : '...'}
+                  {selYard.duration_formatted ? ` · ${selYard.duration_formatted}` : ''}
+                </strong>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                disabled={!canNext}
+                onClick={() => setContainerStep(isVehicleMode ? 3 : 2)}
+                style={{
+                  background: canNext ? 'var(--accent-color)' : 'var(--border-color)',
+                  color: canNext ? '#fff' : 'var(--text-secondary)',
+                  border: 'none',
+                  padding: '0.55rem 1.25rem',
+                  borderRadius: '8px',
+                  fontSize: '0.9rem',
+                  fontWeight: 700,
+                  cursor: canNext ? 'pointer' : 'not-allowed',
+                  opacity: canNext ? 1 : 0.65
+                }}
+              >
+                {loadingPorts ? 'Calculando...' : (isVehicleMode ? 'Siguiente: Vehículos →' : 'Siguiente: Espacio →')}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Tab 2: Sección Espacio de Contenedor + Dibujo del Contenedor */}
+      {!isVehicleMode && containerStep === 2 && (
+        <>
+          <div style={{
+            padding: '0.75rem',
+            background: 'var(--panel-bg)',
+            borderRadius: '8px',
+            border: '1px solid var(--border-color)',
+            marginBottom: '0.25rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Box size={18} color="var(--accent-color)" />
+                <h2 style={{ fontSize: '1.05rem', margin: 0, fontWeight: 700, color: 'inherit' }}>
+                  Espacio de Contenedor
+                </h2>
+              </div>
+              {isAutoAssigned40 && (
+                <span style={{
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  color: '#16a34a',
+                  background: 'rgba(22, 163, 74, 0.12)',
+                  border: '1px solid rgba(22, 163, 74, 0.3)',
+                  padding: '2px 8px',
+                  borderRadius: '50px'
+                }}>
+                  Auto: 40 Pies
+                </span>
+              )}
+            </div>
+
+            {/* Selector de espacio según destino */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+              {(containerDestCode === 'GT_PB'
+                ? [
+                  { size: '40', label: '40 Pies', desc: 'Contenedor Estándar', cap: '~67-76 m³' },
+                  { size: '40_nor', label: "40 Pies NOR", desc: 'Non-Operating Reefer', cap: '~67 m³' },
+                  { size: '45', label: '45 Pies', desc: 'Alta Capacidad', cap: '~86 m³' }
+                ]
+                : containerDestCode === 'GT_CITY'
+                  ? [
+                    { size: 'pallet', label: 'Pallet', desc: 'Carga Paletizada', cap: '~1.5-2 m³' },
+                    { size: '10', label: '10 Pies', desc: 'Menaje Básico', cap: '~15 m³' },
+                    { size: '20', label: '20 Pies', desc: 'Hogar Estándar', cap: '~33 m³' },
+                    { size: '40', label: '40 Pies', desc: 'Hogar + Vehículo', cap: '~67-76 m³' },
+                    { size: '45', label: '45 Pies', desc: 'Alta Capacidad', cap: '~86 m³' }
+                  ]
+                  : [
+                    { size: 'pallet', label: 'Pallet', desc: 'Carga Paletizada', cap: '~1.5-2 m³' },
+                    { size: '10', label: '10 Pies', desc: 'Menaje Básico', cap: '~15 m³' },
+                    { size: '20', label: '20 Pies', desc: 'Hogar Estándar', cap: '~33 m³' },
+                    { size: '40', label: '40 Pies', desc: 'Hogar + Vehículo', cap: '~67-76 m³' }
+                  ]
+              ).map(opt => {
+                const isSelected = containerSize === opt.size;
+                const isLockedByVehicle = hasVehicle && opt.size !== '40';
+                return (
+                  <button
+                    key={opt.size}
+                    type="button"
+                    onClick={() => {
+                      if (isLockedByVehicle) {
+                        alert("Al incluir un vehículo en el contenedor, se calcula y requiere automáticamente un Contenedor de 40 pies para garantizar espacio seguro y reglamentario.");
+                        return;
+                      }
+                      setContainerSize(opt.size);
+                    }}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0.65rem 0.35rem',
+                      borderRadius: '8px',
+                      border: isSelected ? '2px solid var(--accent-color)' : '1px solid var(--border-color)',
+                      background: isSelected
+                        ? (hasVehicle ? 'rgba(22, 163, 74, 0.12)' : 'rgba(37, 99, 235, 0.12)')
+                        : 'var(--bg-color)',
+                      cursor: isLockedByVehicle ? 'not-allowed' : 'pointer',
+                      opacity: isLockedByVehicle ? 0.45 : 1,
+                      transition: 'all 0.15s ease',
+                      textAlign: 'center'
+                    }}
+                  >
+                    <span style={{
+                      fontSize: '0.92rem',
+                      fontWeight: 800,
+                      color: isSelected ? (hasVehicle ? '#16a34a' : 'var(--accent-color)') : 'var(--text-primary)'
+                    }}>
+                      {opt.label}
+                    </span>
+                    <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '2px' }}>
+                      {opt.cap}
+                    </span>
+                    <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      {opt.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {containerSize === 'pallet' && !hasVehicle && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginTop: '0.6rem',
+                padding: '0.5rem 0.7rem',
+                background: 'var(--bg-color)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '6px',
+                fontSize: '0.82rem'
+              }}>
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>Cantidad de pallets:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setPalletCount((c) => Math.max(1, c - 1))}
+                    style={{ width: '28px', height: '28px', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--panel-bg)', color: 'var(--text-primary)', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    −
+                  </button>
+                  <strong style={{ minWidth: '22px', textAlign: 'center', fontSize: '0.95rem' }}>{palletCount}</strong>
+                  <button
+                    type="button"
+                    onClick={() => setPalletCount((c) => Math.min(20, c + 1))}
+                    style={{ width: '28px', height: '28px', borderRadius: '6px', border: '1px solid var(--border-color)', background: 'var(--panel-bg)', color: 'var(--text-primary)', fontWeight: 800, cursor: 'pointer' }}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
             )}
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              {vehicles.map((v, index) => (
-                <div key={v.id} style={{ padding: '0.5rem 0.75rem', background: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '6px', position: 'relative' }}>
-                  <button 
-                    onClick={() => handleRemoveVehicle(v.id)}
-                    style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', right: '0.5rem', background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '4px' }}>
-                    <Trash2 size={16} />
-                  </button>
-                  
-                  <div 
-                    onClick={() => {
-                      setBackupVehicle(vehicles.find(veh => veh.id === v.id));
-                      setEditingVehicleId(v.id);
-                    }}
-                    style={{ fontWeight: 'bold', fontSize: '0.95rem', color: 'var(--accent-color)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', paddingRight: '2rem' }}>
-                    <ChevronRight size={14}/>
-                    Vehículo {index + 1} {v.anio || v.marca || v.modelo ? `- ${v.anio ? v.anio + ' ' : ''}${v.marca} ${v.modelo}` : ''}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
+            {hasVehicle && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                marginTop: '0.6rem',
+                padding: '0.45rem 0.65rem',
+                background: 'rgba(22, 163, 74, 0.08)',
+                border: '1px solid rgba(22, 163, 74, 0.25)',
+                borderRadius: '6px',
+                fontSize: '0.76rem',
+                color: '#16a34a',
+                fontWeight: 600,
+                lineHeight: 1.3
+              }}>
+                <Car size={15} style={{ flexShrink: 0 }} />
+                <span>Vehículo agregado: Calculado automáticamente en <strong>Contenedor de 40 pies</strong> para asegurar espacio para tu menaje y vehículo.</span>
+              </div>
+            )}
+          </div>
 
-        {renderCalculation()}
+          {renderCalculation()}
 
-        {clientName && (resolvedLocation || city || zipCode) && vehicles.length > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'center', marginTop: '1.5rem', marginBottom: '1.5rem' }}>
-            <button 
-              onClick={handleSearchRates}
-              disabled={isSearchingRates}
-              style={{ background: 'var(--accent-color)', color: '#fff', border: 'none', padding: '0.75rem 3rem', borderRadius: '8px', fontSize: '1.1rem', fontWeight: 'bold', cursor: isSearchingRates ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', opacity: isSearchingRates ? 0.7 : 1 }}>
-              {isSearchingRates ? 'Guardando...' : 'Siguiente'}
+          {/* Navegación Tab 2 */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginTop: '0.6rem' }}>
+            <button
+              type="button"
+              onClick={() => setContainerStep(1)}
+              style={{
+                background: 'var(--bg-color)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+                padding: '0.55rem 0.9rem',
+                borderRadius: '8px',
+                fontSize: '0.86rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              ← Anterior
+            </button>
+            <button
+              type="button"
+              onClick={() => setContainerStep(3)}
+              style={{
+                background: 'var(--accent-color)',
+                color: '#fff',
+                border: 'none',
+                padding: '0.55rem 1.1rem',
+                borderRadius: '8px',
+                fontSize: '0.86rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Siguiente: Vehículo →
             </button>
           </div>
+        </>
+      )}
+
+      {/* Sección 2: Vehículos (Paso 3 en Contenedores / Paso 2 en Vehículos) + Cotizador (Paso final) */}
+      <div>
+        {containerStep === 3 && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Car size={20} color="var(--accent-color)" />
+                <h2 style={{ fontSize: '1.1rem', margin: 0, fontWeight: 600, color: 'inherit' }}>
+                  {isVehicleMode ? 'Vehículos' : '¿Llevará vehículo?'}
+                </h2>
+              </div>
+              {!reachedVehicleLimit ? (
+                <button
+                  onClick={handleAddVehicle}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', background: 'var(--bg-color)', border: '1px solid var(--accent-color)', color: 'var(--accent-color)', padding: '0.2rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 'bold', opacity: 1 }}>
+                  <Plus size={14} /> Agregar
+                </button>
+              ) : (
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Máximo 2 vehículos</span>
+              )}
+            </div>
+
+            <>
+              {vehicles.length === 0 && (
+                <p style={{ margin: '0 0 0.5rem 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                  {isVehicleMode
+                    ? 'No hay vehículos en la lista. Agrega al menos uno.'
+                    : 'Opcional: si deseas incluir un vehículo en tu contenedor, agrégalo aquí.'}
+                </p>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {vehicles.map((v, index) => (
+                  <div key={v.id} style={{ padding: '0.5rem 0.75rem', background: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '6px', position: 'relative' }}>
+                    <button
+                      onClick={() => handleRemoveVehicle(v.id)}
+                      style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', right: '0.5rem', background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '4px' }}>
+                      <Trash2 size={16} />
+                    </button>
+
+                    <div
+                      onClick={() => {
+                        setBackupVehicle(vehicles.find(veh => veh.id === v.id));
+                        setEditingVehicleId(v.id);
+                      }}
+                      style={{ fontWeight: 'bold', fontSize: '0.95rem', color: 'var(--accent-color)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', paddingRight: '2rem' }}>
+                      <ChevronRight size={14} />
+                      Vehículo {index + 1} {v.anio || v.marca || v.modelo ? `- ${v.anio ? v.anio + ' ' : ''}${v.marca} ${v.modelo}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+
+            {isVehicleMode && (
+              <div style={{
+                marginTop: '0.6rem',
+                padding: '0.6rem 0.75rem',
+                background: 'var(--bg-color)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.6rem'
+              }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <label htmlFor="grua-yarda-input" style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Grúa a Yarda (opcional)
+                  </label>
+                  <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                    Para comparar recogiendo en casa vs. llevando a yarda
+                  </span>
+                </div>
+                <div style={{ position: 'relative', width: '120px', flexShrink: 0 }}>
+                  <span style={{
+                    position: 'absolute',
+                    left: '0.55rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    fontSize: '0.88rem',
+                    fontWeight: 700,
+                    color: 'var(--text-secondary)'
+                  }}>
+                    $
+                  </span>
+                  <input
+                    id="grua-yarda-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={gruaAYardaUsd}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^0-9.]/g, '');
+                      const parts = raw.split('.');
+                      const clean = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : raw;
+                      setGruaAYardaUsd(clean);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '0.45rem 0.55rem 0.45rem 1.35rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--panel-bg)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.9rem',
+                      fontWeight: 700,
+                      textAlign: 'right',
+                      outline: 'none',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {renderCalculation()}
+
+            {(isVehicleMode || vehicles.length > 0) && (
+              <div style={{
+                marginTop: '0.5rem',
+                padding: '0.5rem 0.7rem',
+                background: 'rgba(217, 119, 6, 0.08)',
+                border: '1px solid rgba(217, 119, 6, 0.32)',
+                borderRadius: '8px',
+                fontSize: '0.73rem',
+                lineHeight: 1.4,
+                color: 'var(--text-primary)'
+              }}>
+                <div style={{ fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>⚠ Notas importantes</div>
+                <div>• <strong>Medidas estimadas</strong> ({isVehicleMode ? 'defensas o accesorios pueden variar el precio' : 'precio puede variar'}).</div>
+                {isVehicleMode && (
+                  <div>• Contrato requiere <strong>título y 4 fotos</strong> (frente, lados y atrás).</div>
+                )}
+                <div>• <strong>No incluye grúa</strong> a la yarda (se cotiza por aparte).</div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginTop: '0.6rem' }}>
+              <button
+                type="button"
+                onClick={() => setContainerStep(isVehicleMode ? 1 : 2)}
+                style={{
+                  background: 'var(--bg-color)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                  padding: '0.55rem 0.9rem',
+                  borderRadius: '8px',
+                  fontSize: '0.86rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                ← Anterior
+              </button>
+              <button
+                type="button"
+                disabled={isVehicleMode && vehicles.length === 0}
+                onClick={() => {
+                  if (isVehicleMode && vehicles.length === 0) return;
+                  setContainerStep(4);
+                }}
+                style={{
+                  background: (isVehicleMode && vehicles.length === 0) ? 'var(--border-color)' : 'var(--accent-color)',
+                  color: (isVehicleMode && vehicles.length === 0) ? 'var(--text-secondary)' : '#fff',
+                  border: 'none',
+                  padding: '0.55rem 1.1rem',
+                  borderRadius: '8px',
+                  fontSize: '0.86rem',
+                  fontWeight: 700,
+                  cursor: (isVehicleMode && vehicles.length === 0) ? 'not-allowed' : 'pointer',
+                  opacity: (isVehicleMode && vehicles.length === 0) ? 0.65 : 1
+                }}
+              >
+                Siguiente: Cotizar →
+              </button>
+            </div>
+          </>
+        )}
+
+        {containerStep === 4 && (() => {
+          const hasLocation = Boolean(
+            resolvedLocation ||
+            /^\d{5}$/.test((zipCode || '').trim()) ||
+            ((city || '').trim() && (state || '').trim())
+          );
+          const hasAtLeastOneVehicle = vehicles.length > 0;
+          const hasSpaceOrVehicle = isVehicleMode ? (hasAtLeastOneVehicle && Boolean(selectedDestCountry)) : (Boolean(containerSize) || hasAtLeastOneVehicle);
+          const canQuote = (SHOW_CLIENT_SECTION ? Boolean(clientName) : true) && hasLocation && hasSpaceOrVehicle;
+          const selectedYard = closestPorts.find(p => p.selected) || closestPorts[0];
+          const espacioTexto = isVehicleMode
+            ? (vehicles.length > 0 ? `${vehicles.length} vehículo${vehicles.length === 1 ? '' : 's'} en contenedor` : 'Sin vehículos')
+            : (hasVehicle
+              ? '40 Pies (Menaje + Vehículo)'
+              : (containerSize === 'pallet'
+                ? `${palletCount} Pallet${palletCount === 1 ? '' : 's'} (Carga Paletizada)`
+                : (containerSize === '40_nor'
+                  ? "40 Pies NOR"
+                  : (containerSize ? `${containerSize} Pies (Menaje de Casa)` : 'Sin seleccionar'))));
+          const hasContainerDestStep4 = containerDestCode === 'SV'
+            ? Boolean(svDepartamento && svDistrito)
+            : Boolean(containerDestCode);
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginTop: '0.35rem', marginBottom: '0.75rem' }}>
+              {/* Resumen rápido antes de cotizar */}
+              <div style={{
+                background: 'var(--bg-color)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '8px',
+                padding: '0.65rem 0.8rem',
+                fontSize: '0.8rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.3rem'
+              }}>
+                <div style={{ fontWeight: 800, color: 'var(--text-primary)', marginBottom: '2px' }}>Resumen de tu solicitud</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Ruta:</span>
+                  <strong style={{ color: (hasLocation && (isVehicleMode ? selectedDestCountry : hasContainerDestStep4)) ? 'var(--text-primary)' : '#ef4444', textAlign: 'right' }}>
+                    {resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || 'Pendiente'))}
+                    {' → '}
+                    {isVehicleMode
+                      ? (selectedDestCountry ? selectedDestCountry.nombre : 'Pendiente')
+                      : (containerDestCode === 'SV' && svDistrito && svDepartamento
+                        ? `${svDistrito}, ${svDepartamento}`
+                        : (selectedContainerDestObj ? selectedContainerDestObj.nombre : 'Pendiente'))}
+                  </strong>
+                </div>
+                {!isVehicleMode && svAduanaRoute && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Desde Aduana San Bartolo:</span>
+                    <strong style={{ color: '#15803d', whiteSpace: 'nowrap' }}>
+                      {Number(svAduanaRoute.distance_km).toFixed(1)} km · {svAduanaRoute.duration_formatted}
+                    </strong>
+                  </div>
+                )}
+                {selectedYard && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Yarda:</span>
+                      <strong style={{ color: 'var(--text-primary)' }}>{selectedYard.name}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>Distancia a yarda:</span>
+                      <strong style={{ color: 'var(--text-primary)' }}>
+                        {selectedYard.distance_miles != null ? `${Number(selectedYard.distance_miles).toFixed(0)} mi` : '...'}
+                        {selectedYard.duration_formatted ? ` · ${selectedYard.duration_formatted}` : ''}
+                      </strong>
+                    </div>
+                  </>
+                )}
+                {!isVehicleMode && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Espacio:</span>
+                    <strong style={{ color: hasSpaceOrVehicle ? 'var(--text-primary)' : '#ef4444' }}>{espacioTexto}</strong>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Vehículos:</span>
+                  <strong style={{ color: isVehicleMode && !hasAtLeastOneVehicle ? '#ef4444' : 'var(--text-primary)' }}>
+                    {vehicles.length > 0
+                      ? `${vehicles.length} agregado(s)${isVehicleMode && vehicles.some(v => v.llevaMercaderia) ? ' · con mercadería' : ''}`
+                      : 'Ninguno'}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Dibujo del contenedor con el espacio y vehículo seleccionado */}
+              {renderCalculation()}
+
+              {isSearchingRates && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', padding: '0.6rem', fontSize: '0.85rem', color: 'var(--accent-color)', fontWeight: 600 }}>
+                  <Loader2 size={16} className="spin-animation" />
+                  <span>Calculando cotización...</span>
+                </div>
+              )}
+
+              {!canQuote && (
+                <span style={{ fontSize: '0.78rem', color: '#ef4444', textAlign: 'center', fontWeight: 600 }}>
+                  {isVehicleMode
+                    ? 'Completa el Paso 1 (Ubicación) y el Paso 2 (al menos un vehículo) para ver la cotización.'
+                    : 'Completa el Paso 1 (Ubicación) y el Paso 2 (Espacio) para ver la cotización.'}
+                </span>
+              )}
+            </div>
+          );
+        })()}
+
+        {/* Resultados de Cotización (Paso final en Contenedores y Vehículos: un solo precio total todo incluido) */}
+        {containerStep === 4 && yardQuoteResults && yardQuoteResults.yardas && yardQuoteResults.yardas.length > 0 && (
+          <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {/* Control interno discreto de margen sobre flete marítimo (+/- %, no se muestra en detalle ni WhatsApp) */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.5rem',
+              padding: '0.4rem 0.65rem',
+              borderRadius: '7px',
+              background: 'var(--bg-color)',
+              border: '1px dashed var(--border-color)',
+              fontSize: '0.76rem'
+            }}>
+              <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>
+                Margen flete marítimo (%):
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setMaritimeMarginPct(String(Number(((parseFloat(maritimeMarginPct) || 0) - 1).toFixed(2))))}
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '5px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--panel-bg)',
+                    color: 'var(--text-primary)',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  −
+                </button>
+                <div style={{ position: 'relative', width: '62px' }}>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={maritimeMarginPct}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^0-9.-]/g, '');
+                      const neg = raw.startsWith('-') ? '-' : '';
+                      const unsigned = raw.replace(/-/g, '');
+                      const parts = unsigned.split('.');
+                      const clean = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : unsigned;
+                      setMaritimeMarginPct(`${neg}${clean}`);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '2px 16px 2px 6px',
+                      borderRadius: '5px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--panel-bg)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.8rem',
+                      fontWeight: 800,
+                      textAlign: 'right',
+                      outline: 'none',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                  <span style={{ position: 'absolute', right: '5px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>%</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMaritimeMarginPct(String(Number(((parseFloat(maritimeMarginPct) || 0) + 1).toFixed(2))))}
+                  style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '5px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--panel-bg)',
+                    color: 'var(--text-primary)',
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+              Cotización Total — {yardQuoteResults.esSoloVehiculos
+                ? `${yardQuoteResults.cantidadVehiculos} Vehículo${yardQuoteResults.cantidadVehiculos === 1 ? '' : 's'} en Contenedor`
+                : `${yardQuoteResults.tipo === 'pallet' ? 'Pallet' : (yardQuoteResults.tipo === '40_nor' ? "Contenedor de 40' NOR" : `Contenedor de ${yardQuoteResults.tipo} Pies`)}${yardQuoteResults.conVehiculo ? ' + Vehículo' : ''}`}
+            </div>
+            {yardQuoteResults.yardas.map((y) => {
+              const hasBothVehicleOptions = y.esSoloVehiculos && y.sinCarga && y.conCarga;
+              const openOption = (opcion) => {
+                const chosen = opcion === 'con_carga' ? y.conCarga : y.sinCarga;
+                if (!chosen) return;
+                setQuotePopupTab('resumen');
+                setSelectedYardQuote({
+                  ...y,
+                  opcionCarga: opcion,
+                  precio_total_usd: chosen.total,
+                  desglose: chosen.secciones
+                });
+              };
+              if (hasBothVehicleOptions) {
+                return (
+                  <div
+                    key={y.id}
+                    style={{
+                      padding: '0.75rem 0.85rem',
+                      background: 'var(--bg-color)',
+                      border: y.selected ? '2px solid var(--accent-color)' : '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.55rem'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                      <div>
+                        <div style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Salida desde {y.ubicacion}{y.destinoPais ? ` → ${y.destinoPais}` : ''}
+                        </div>
+                        {y.distance_miles !== null && y.distance_miles !== undefined && (
+                          <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            {Number(y.distance_miles).toFixed(0)} mi{y.duration_formatted ? ` · ${y.duration_formatted}` : ''}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.64rem', color: 'var(--text-secondary)', opacity: 0.75, textAlign: 'right' }}>
+                        Operado por {y.proveedor}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.45rem' }}>
+                      {[
+                        { key: 'sin_carga', label: '🚗 Sin carga', data: y.sinCarga },
+                        { key: 'con_carga', label: '📦 Con carga', data: y.conCarga }
+                      ].map((opt) => {
+                        const isActiveOpt = y.opcionCarga === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => openOption(opt.key)}
+                            style={{
+                              padding: '0.55rem 0.6rem',
+                              borderRadius: '8px',
+                              border: isActiveOpt ? '1.5px solid #16a34a' : '1px solid var(--border-color)',
+                              background: isActiveOpt ? 'rgba(22, 163, 74, 0.08)' : 'var(--panel-bg)',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '2px'
+                            }}
+                          >
+                            <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                              {opt.label}
+                            </span>
+                            <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#16a34a' }}>
+                              ${Number(opt.data.total).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                            <span style={{ fontSize: '0.67rem', color: 'var(--accent-color)', fontWeight: 700 }}>
+                              Ver detalle →
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+              <div
+                key={y.id}
+                onClick={() => {
+                  if (y.desglose) setSelectedYardQuote(y);
+                }}
+                style={{
+                  padding: '0.75rem 0.9rem',
+                  background: 'var(--bg-color)',
+                  border: y.selected ? '2px solid var(--accent-color)' : '1px solid var(--border-color)',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  cursor: y.desglose ? 'pointer' : 'default',
+                  transition: 'transform 0.12s ease, box-shadow 0.12s ease'
+                }}
+                title={y.desglose ? 'Haz clic para ver el detalle de todos los gastos' : undefined}
+              >
+                <div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Salida desde {y.ubicacion}{y.destinoPais ? ` → ${y.destinoPais}` : ''}
+                  </div>
+                  {y.distance_miles !== null && y.distance_miles !== undefined && (
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                      {Number(y.distance_miles).toFixed(0)} mi{y.duration_formatted ? ` · ${y.duration_formatted}` : ''}
+                    </div>
+                  )}
+                  <div style={{ fontSize: '0.64rem', color: 'var(--text-secondary)', opacity: 0.7, marginTop: '4px' }}>
+                    Operado por {y.proveedor}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  {y.precio_total_usd !== null && y.precio_total_usd !== undefined ? (
+                    <>
+                      <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#16a34a' }}>
+                        ${Number(y.precio_total_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                      <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>USD · Todo incluido</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--accent-color)', fontWeight: 700, marginTop: '3px' }}>
+                        Ver detalle →
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#d97706' }}>
+                      Precio pendiente
+                    </div>
+                  )}
+                </div>
+              </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* POPUP DETALLE DE GASTOS DE COTIZACIÓN SELECCIONADA */}
+        {selectedYardQuote && selectedYardQuote.desglose && createPortal(
+          <div
+            onClick={() => setSelectedYardQuote(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.75)',
+              zIndex: 10000,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+              backdropFilter: 'blur(3px)'
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: (selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga)
+                  ? 'min(620px, 96vw)'
+                  : 'min(540px, 95vw)',
+                maxHeight: '90vh',
+                overflowY: 'auto',
+                background: 'var(--panel-bg)',
+                color: 'var(--text-primary)',
+                borderRadius: '12px',
+                border: '1px solid var(--border-color)',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
+                padding: '1.15rem 1.3rem'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', marginBottom: '0.85rem' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+                    Detalle de Cotización
+                  </h3>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '3px', fontWeight: 600 }}>
+                    Salida desde {selectedYardQuote.ubicacion}{selectedYardQuote.destinoPais ? ` → ${selectedYardQuote.destinoPais}` : ''} · {selectedYardQuote.esSoloVehiculos
+                      ? `${selectedYardQuote.cantidadVehiculos} Vehículo${selectedYardQuote.cantidadVehiculos === 1 ? '' : 's'} en Contenedor`
+                      : `${selectedYardQuote.tipo === 'pallet' ? 'Pallet' : (selectedYardQuote.tipo === '40_nor' ? "Contenedor 40' NOR" : `Contenedor ${selectedYardQuote.tipo} Pies`)}${selectedYardQuote.conVehiculo ? ' + Vehículo' : ''}`}
+                  </div>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', opacity: 0.7, marginTop: '2px' }}>
+                    Operado por {selectedYardQuote.proveedor}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setSelectedYardQuote(null)}
+                  title="Cerrar (Esc)"
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-color)',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+
+              {/* TOTAL ESTIMADO + DESGLOSE COMPARATIVO (Sin carga | Con carga) para Vehículos */}
+              {selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga ? (() => {
+                const compSections = buildComparativeSections(
+                  selectedYardQuote.sinCarga.secciones,
+                  selectedYardQuote.conCarga.secciones
+                );
+                const gridCols = 'minmax(0, 1fr) 92px 92px';
+                const fmtUsd = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    const gruaParsedLive = parseFloat(gruaAYardaUsd);
+                    const gruaUsd = !isNaN(gruaParsedLive) && gruaParsedLive > 0
+                      ? Number(gruaParsedLive.toFixed(2))
+                      : Number(selectedYardQuote.grua_usd || 0);
+                    const gruaConCargaUsd = gruaUsd > 0 ? gruaUsd + GRUA_RECARGO_CON_CARGA_USD : 0;
+                    const distKm = selectedYardQuote.distance_miles != null
+                      ? Math.round(Number(selectedYardQuote.distance_miles) * 1.60934)
+                      : null;
+                    const origenDireccion = selectedYardQuote.origenCliente
+                      || resolvedLocation
+                      || (city && state ? `${city}, ${state}` : (zipCode || 'tu dirección'));
+                    const precioFrio = Number(selectedYardQuote.sinCarga.total);
+                    const menajeExtraUsd = Number((Number(selectedYardQuote.conCarga.total) - precioFrio).toFixed(2));
+                    const esSVDest = !selectedYardQuote.destinoPais || String(selectedYardQuote.destinoPais).toLowerCase().includes('salvador');
+                    return (
+                  <>
+                    {/* 2 TABS: Resumen Comercial (estilo flyer) vs Detalle / Desglose */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '0.45rem',
+                      marginBottom: '0.85rem',
+                      background: 'var(--bg-color)',
+                      padding: '4px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border-color)'
+                    }}>
+                      {[
+                        { key: 'resumen', label: '✨ Cotización Comercial' },
+                        { key: 'detalle', label: '📋 Detalle / Desglose' }
+                      ].map((t) => {
+                        const isActive = quotePopupTab === t.key;
+                        return (
+                          <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => setQuotePopupTab(t.key)}
+                            style={{
+                              padding: '0.5rem 0.6rem',
+                              borderRadius: '7px',
+                              border: 'none',
+                              background: isActive ? 'var(--accent-color)' : 'transparent',
+                              color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                              fontWeight: 800,
+                              fontSize: '0.82rem',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease'
+                            }}
+                          >
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {quotePopupTab === 'resumen' ? (
+                      <div style={{
+                        background: '#ffffff',
+                        color: '#0a1931',
+                        borderRadius: '14px',
+                        border: '1px solid #e2e8f0',
+                        padding: '1.15rem 1.1rem',
+                        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.06)'
+                      }}>
+                        {/* Encabezado Logo + Título */}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+                          <img
+                            src="/logo-sansalvador-logistics.jpg"
+                            alt="San Salvador Logistics"
+                            style={{ height: '48px', width: 'auto', borderRadius: '6px', objectFit: 'contain' }}
+                          />
+                          <div style={{ width: '1.5px', height: '42px', background: '#94a3b8' }} />
+                          <div style={{ fontSize: '1.15rem', fontWeight: 900, lineHeight: 1.12, color: '#0a1931' }}>
+                            Importa tu Vehículo<br />desde USA
+                          </div>
+                        </div>
+
+                        {/* Total frío gigante sin grúa ni menaje */}
+                        <div style={{ textAlign: 'center', margin: '0.35rem 0 0.5rem 0' }}>
+                          <div style={{ fontSize: '2.85rem', fontWeight: 900, color: '#0a1931', lineHeight: 1.02, letterSpacing: '-0.5px' }}>
+                            {fmtUsd(precioFrio)}
+                          </div>
+                          <div style={{
+                            width: '150px',
+                            height: '5px',
+                            margin: '4px auto 8px auto',
+                            borderRadius: '999px',
+                            background: 'linear-gradient(90deg, #ef4444 0%, #dc2626 100%)'
+                          }} />
+                          <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#1e293b' }}>
+                            {esSVDest
+                              ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
+                              : `Importación de vehículo hacia ${selectedYardQuote.destinoPais}`}
+                          </div>
+                          {esSVDest && (
+                            <div style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              marginTop: '0.45rem',
+                              padding: '0.28rem 0.9rem',
+                              borderRadius: '999px',
+                              background: '#dcfce7',
+                              color: '#14532d',
+                              fontWeight: 800,
+                              fontSize: '0.92rem'
+                            }}>
+                              <span style={{
+                                width: '18px',
+                                height: '18px',
+                                borderRadius: '50%',
+                                background: '#16a34a',
+                                color: '#ffffff',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: '0.72rem',
+                                fontWeight: 900
+                              }}>✓</span>
+                              Exoneración de impuestos
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Lista de 5 beneficios */}
+                        <div style={{ display: 'flex', flexDirection: 'column', marginTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                          {[
+                            { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) hasta ${selectedYardQuote.destinoPais || 'El Salvador'}.` },
+                            { icon: '🚚', titulo: `Desde tu puerta en USA hasta ${selectedYardQuote.destinoPais || 'El Salvador'}`, desc: 'Coordinamos todo el proceso logístico.' },
+                            { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
+                            { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
+                            { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
+                          ].map((b, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.75rem',
+                                padding: '0.52rem 0.3rem',
+                                borderBottom: idx < 4 ? '1px solid #f1f5f9' : 'none'
+                              }}
+                            >
+                              <span style={{ fontSize: '1.55rem', width: '36px', textAlign: 'center', flexShrink: 0 }}>{b.icon}</span>
+                              <div style={{ width: '1px', height: '30px', background: '#cbd5e1', flexShrink: 0 }} />
+                              <div style={{ lineHeight: 1.25 }}>
+                                <div style={{
+                                  display: 'inline-block',
+                                  fontSize: '0.95rem',
+                                  fontWeight: 800,
+                                  color: '#0a1931',
+                                  ...(b.highlight ? { background: '#dbeafe', padding: '1px 8px', borderRadius: '8px' } : {})
+                                }}>
+                                  {b.titulo}
+                                </div>
+                                <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 500, marginTop: '1px' }}>
+                                  {b.desc}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Opciones adicionales */}
+                        <div style={{
+                          marginTop: '0.75rem',
+                          background: '#f1f5f9',
+                          borderRadius: '12px',
+                          padding: '0.75rem 0.85rem',
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1fr 1fr',
+                          alignItems: 'center',
+                          gap: '0.6rem'
+                        }}>
+                          <div style={{ borderRight: '1px solid #cbd5e1', paddingRight: '0.5rem' }}>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0a1931', lineHeight: 1.2 }}>
+                              Opciones adicionales
+                            </div>
+                            <div style={{ fontSize: '0.7rem', color: '#475569' }}>(según su necesidad)</div>
+                          </div>
+                          <div style={{ borderRight: '1px solid #cbd5e1', paddingRight: '0.5rem' }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                              📦 Menaje dentro del vehículo (carga)
+                            </div>
+                            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#2563eb', marginTop: '3px' }}>
+                              + {fmtUsd(menajeExtraUsd)}
+                            </div>
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                              🛻 Recolección a domicilio en USA
+                            </div>
+                            <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#2563eb', marginTop: '3px' }}>
+                              {gruaUsd > 0 ? `Desde + ${fmtUsd(gruaUsd)}` : 'Por cotizar'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                    <>
+                    <div style={{
+                      marginBottom: '0.85rem',
+                      padding: '0.75rem 0.9rem',
+                      background: 'rgba(22, 163, 74, 0.08)',
+                      border: '1.5px solid rgba(22, 163, 74, 0.35)',
+                      borderRadius: '10px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.55rem'
+                    }}>
+                      {/* Opción 1 (arriba, la más económica): Cliente entregando en yarda */}
+                      <div style={{
+                        display: 'grid',
+                        gridTemplateColumns: gridCols,
+                        alignItems: 'center',
+                        gap: '0.5rem'
+                      }}>
+                        <div>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                            OPCIÓN 1 — CLIENTE ENTREGANDO EN YARDA
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '1px' }}>
+                            Entregas tu vehículo en nuestra yarda ({selectedYardQuote.ubicacion})
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontSize: '0.66rem', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Sin carga</div>
+                          <div style={{ fontSize: '1.08rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                            {fmtUsd(selectedYardQuote.sinCarga.total)}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontSize: '0.66rem', fontWeight: 800, color: '#15803d', textTransform: 'uppercase' }}>Con carga</div>
+                          <div style={{ fontSize: '1.08rem', fontWeight: 900, color: '#16a34a' }}>
+                            {fmtUsd(selectedYardQuote.conCarga.total)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Opción 2 (abajo): Servicio completo recogiendo en casa */}
+                      {gruaUsd > 0 && (
+                        <div style={{
+                          borderTop: '1px dashed rgba(22, 163, 74, 0.35)',
+                          paddingTop: '0.5rem',
+                          display: 'grid',
+                          gridTemplateColumns: gridCols,
+                          alignItems: 'center',
+                          gap: '0.5rem'
+                        }}>
+                          <div>
+                            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                              OPCIÓN 2 — SERVICIO COMPLETO
+                            </div>
+                            <div style={{ fontSize: '0.7rem', color: '#15803d', fontWeight: 600, marginTop: '1px' }}>
+                              Recogemos tu vehículo en tu casa ({origenDireccion})
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right', fontSize: '1.02rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                            {fmtUsd(selectedYardQuote.sinCarga.total + gruaUsd)}
+                          </div>
+                          <div style={{ textAlign: 'right', fontSize: '1.02rem', fontWeight: 800, color: '#15803d' }}>
+                            {fmtUsd(selectedYardQuote.conCarga.total + gruaConCargaUsd)}
+                          </div>
+                        </div>
+                      )}
+
+                      {distKm !== null && (
+                        <div style={{
+                          borderTop: '1px solid rgba(22, 163, 74, 0.22)',
+                          paddingTop: '0.4rem',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: '0.74rem',
+                          color: 'var(--text-secondary)',
+                          fontWeight: 600
+                        }}>
+                          <span>📍 Distancia hasta yarda ({selectedYardQuote.ubicacion}):</span>
+                          <strong style={{ color: 'var(--accent-color)' }}>
+                            {distKm.toLocaleString('en-US')} km{selectedYardQuote.duration_formatted ? ` · ${selectedYardQuote.duration_formatted}` : ''}
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Encabezado de columnas */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: gridCols,
+                      gap: '0.5rem',
+                      padding: '0 0.85rem 0.3rem 0.85rem',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.3px',
+                      color: 'var(--text-secondary)'
+                    }}>
+                      <span>Concepto</span>
+                      <span style={{ textAlign: 'right' }}>Sin carga</span>
+                      <span style={{ textAlign: 'right', color: '#15803d' }}>Con carga</span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      {compSections.map((sec, sIdx) => (
+                        <div
+                          key={sIdx}
+                          style={{
+                            background: 'var(--bg-color)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '8px',
+                            padding: '0.7rem 0.85rem'
+                          }}
+                        >
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: gridCols,
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            marginBottom: '0.45rem',
+                            borderBottom: '1px dashed var(--border-color)',
+                            paddingBottom: '0.35rem'
+                          }}>
+                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-color)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                              {sec.titulo}
+                            </span>
+                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              {fmtUsd(sec.subSin)}
+                            </span>
+                            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--text-primary)', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              {fmtUsd(sec.subCon)}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                            {sec.rubros.map((r, rIdx) => (
+                              <div key={rIdx} style={{ display: 'grid', gridTemplateColumns: gridCols, alignItems: 'flex-start', gap: '0.5rem', fontSize: '0.83rem' }}>
+                                <div style={{ color: 'var(--text-primary)' }}>
+                                  <div>{r.concepto}</div>
+                                  {r.nota && (
+                                    <div style={{ fontSize: '0.71rem', color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: '1px' }}>
+                                      * {r.nota}
+                                    </div>
+                                  )}
+                                </div>
+                                <span style={{
+                                  fontWeight: 400,
+                                  color: r.montoSin !== null ? 'var(--text-primary)' : 'var(--text-secondary)',
+                                  opacity: r.montoSin !== null ? 1 : 0.45,
+                                  textAlign: 'right',
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  {r.montoSin !== null ? fmtUsd(r.montoSin) : '—'}
+                                </span>
+                                <span style={{ fontWeight: 400, color: 'var(--text-primary)', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                  {fmtUsd(r.montoCon)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    </>
+                    )}
+                  </>
+                );
+              })() : (
+                <>
+                  {/* TOTAL ESTIMADO ARRIBA (vista estándar Contenedores) */}
+                  <div style={{
+                    marginBottom: '0.9rem',
+                    padding: '0.75rem 0.95rem',
+                    background: 'rgba(22, 163, 74, 0.08)',
+                    border: '1.5px solid rgba(22, 163, 74, 0.35)',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}>
+                    <div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>TOTAL ESTIMADO</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Todos los cargos incluidos (USD)</div>
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#16a34a' }}>
+                      ${Number(selectedYardQuote.precio_total_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                    {selectedYardQuote.desglose.map((sec, sIdx) => {
+                      const sub = sec.rubros.reduce((acc, r) => acc + r.monto, 0);
+                      return (
+                        <div
+                          key={sIdx}
+                          style={{
+                            background: 'var(--bg-color)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '8px',
+                            padding: '0.7rem 0.85rem'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', borderBottom: '1px dashed var(--border-color)', paddingBottom: '0.35rem' }}>
+                            <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-color)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                              {sec.titulo}
+                            </span>
+                            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                              ${sub.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                            {sec.rubros.map((r, rIdx) => (
+                              <div key={rIdx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', fontSize: '0.86rem' }}>
+                                <div style={{ color: 'var(--text-primary)' }}>
+                                  <div>{r.concepto}</div>
+                                  {r.nota && (
+                                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: '1px' }}>
+                                      * {r.nota}
+                                    </div>
+                                  )}
+                                </div>
+                                <span style={{ fontWeight: 400, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                                  ${r.monto.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {!(selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga && quotePopupTab === 'resumen') && (
+                <div style={{
+                  marginTop: '0.85rem',
+                  padding: '0.55rem 0.75rem',
+                  background: 'rgba(217, 119, 6, 0.08)',
+                  border: '1px solid rgba(217, 119, 6, 0.32)',
+                  borderRadius: '8px',
+                  fontSize: '0.74rem',
+                  lineHeight: 1.45,
+                  color: 'var(--text-primary)'
+                }}>
+                  <div style={{ fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>⚠ Notas importantes</div>
+                  <div>• <strong>No incluye grúa</strong> a la yarda (se cotiza por aparte).</div>
+                  {(selectedYardQuote.esSoloVehiculos || selectedYardQuote.conVehiculo) && (
+                    <>
+                      <div>• <strong>Medidas estimadas</strong> (defensas o accesorios pueden variar el precio).</div>
+                      <div>• Contrato requiere <strong>título y 4 fotos</strong> (frente, lados y atrás).</div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const liveGrua = parseFloat(gruaAYardaUsd);
+                    const quotePayload = {
+                      ...selectedYardQuote,
+                      grua_usd: !isNaN(liveGrua) && liveGrua > 0 ? Number(liveGrua.toFixed(2)) : Number(selectedYardQuote.grua_usd || 0)
+                    };
+                    if (selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga && quotePopupTab === 'resumen') {
+                      handleCopyCommercialImage(quotePayload);
+                    } else {
+                      handleCopyQuoteImage(quotePayload);
+                    }
+                  }}
+                  disabled={copyImageStatus === 'copying'}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                    padding: '0.7rem 1rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: copyImageStatus === 'copied' || copyImageStatus === 'downloaded'
+                      ? '#15803d'
+                      : 'linear-gradient(135deg, #25D366 0%, #128C7E 100%)',
+                    color: '#ffffff',
+                    fontSize: '0.92rem',
+                    fontWeight: 800,
+                    cursor: copyImageStatus === 'copying' ? 'wait' : 'pointer',
+                    boxShadow: '0 3px 10px rgba(18, 140, 126, 0.25)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {copyImageStatus === 'copied' ? (
+                    <><Check size={17} strokeWidth={2.5} /> ¡Imagen copiada! Pégala en WhatsApp (Ctrl + V)</>
+                  ) : copyImageStatus === 'downloaded' ? (
+                    <><Check size={17} strokeWidth={2.5} /> Imagen descargada (lista para enviar en WhatsApp)</>
+                  ) : copyImageStatus === 'copying' ? (
+                    <><Loader2 size={17} className="spin-animation" /> Generando imagen...</>
+                  ) : (
+                    <><Copy size={17} /> {selectedYardQuote.esSoloVehiculos && quotePopupTab === 'resumen' ? 'Copiar imagen comercial para WhatsApp' : 'Copiar imagen del detalle para WhatsApp'}</>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
         )}
 
         {/* Sección de Resultados de Tarifas */}
@@ -1109,132 +4982,133 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
         {ratesResults && (
           <div style={{ marginTop: '3rem' }}>
             <h3 style={{ color: 'var(--text-primary)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Ship size={24} style={{ color: 'var(--accent-color)' }} /> 
+              <Ship size={24} style={{ color: 'var(--accent-color)' }} />
               Resultados de Cotización
             </h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '1.05rem' }}>
               Mostrando las alternativas más económicas desde los puertos más cercanos hacia El Salvador (incluye flete marítimo base y recargos aplicables).
             </p>
-            
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.5rem' }}>
               {ratesResults.map((rate, idx) => {
                 const isSelected = selectedRateIndex === idx;
                 return (
-                <div 
-                  key={idx} 
-                  onClick={() => {
-                    setSelectedRateIndex(idx);
-                    if (onViewRoute) {
-                      onViewRoute(rate.carrier, null, null, {
-                        isCustomRoute: true,
-                        origin: rate.originUnlocode,
-                        destination: rate.destUnlocode,
-                        originName: rate.originName,
-                        destName: rate.destName,
-                        originCoords: rate.originCoords,
-                        destCoords: rate.destCoords,
-                        carrier: rate.carrier
-                      });
-                    }
-                  }}
-                  style={{ 
-                    cursor: 'pointer',
-                    position: 'relative',
-                    border: isSelected ? '2px solid var(--accent-color)' : '1px solid var(--border-color)',
-                    boxShadow: isSelected ? '0 0 0 4px rgba(0, 229, 255, 0.1), 0 8px 16px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.1)',
-                    borderRadius: '12px',
-                    padding: '1.5rem',
-                    background: isSelected ? 'rgba(0, 229, 255, 0.03)' : 'var(--bg-secondary)',
-                    transition: 'all 0.2s ease-in-out',
-                    transform: isSelected ? 'translateY(-2px)' : 'none',
-                    display: 'flex',
-                    flexDirection: 'column'
-                  }}>
-                  
-                  {/* Radio button indicator */}
-                  <div style={{ position: 'absolute', top: '1.25rem', right: '1.25rem' }}>
-                    <div style={{ 
-                      width: '20px', height: '20px', borderRadius: '50%', 
-                      border: isSelected ? '6px solid var(--accent-color)' : '2px solid var(--text-secondary)',
-                      background: 'transparent',
-                      transition: 'all 0.2s ease'
-                    }} />
-                  </div>
-
-                  {idx === 0 && (
-                    <div style={{ 
-                      position: 'absolute', top: '-12px', left: '1rem',
-                      background: '#3fb950', color: '#fff', fontSize: '1rem', fontWeight: 'bold', 
-                      padding: '4px 12px', borderRadius: '12px', textTransform: 'uppercase', boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-                    }}>
-                      ✨ Más Económica
-                    </div>
-                  )}
-                  
-                  {/* Etiqueta de Ruta */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.05rem', fontWeight: 'bold', color: 'var(--text-primary)', marginBottom: '1rem', marginTop: idx === 0 ? '0.5rem' : '0' }}>
-                     <Anchor size={18} style={{ color: 'var(--accent-color)' }} /> 
-                     <div>
-                       <div style={{ color: 'var(--text-secondary)', fontSize: '1rem', fontWeight: 'normal' }}>RUTA</div>
-                       {rate.originName} → {rate.routeLabel.split('(')[0].trim()}
-                     </div>
-                  </div>
-
-                  <div style={{ pointerEvents: 'none', marginBottom: '1rem' }}>
-                    <RateCard rate={rate} />
-                  </div>
-
-                  {/* Acciones de la Tarjeta */}
-                  <div style={{ display: 'flex', gap: '0.75rem', marginTop: 'auto' }}>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedRateIndex(idx);
-                        if (onViewRoute) {
-                          onViewRoute(rate.carrier, null, null, {
-                            isCustomRoute: true,
-                            origin: rate.originUnlocode,
-                            destination: rate.destUnlocode,
-                            originName: rate.originName,
-                            destName: rate.destName,
-                            originCoords: rate.originCoords,
-                            destCoords: rate.destCoords,
-                            carrier: rate.carrier
-                          });
-                        }
-                      }}
-                      style={{ flex: 1, padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--accent-color)', background: 'transparent', color: 'var(--accent-color)', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-                      🗺️ Ver en Mapa
-                    </button>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedRateIndex(idx);
-                        setSelectedQuoteForDocument({
-                          client: { clientName, dui, telefono },
-                          location: { city, state, zipCode },
-                          vehicles: vehicles.filter(v => v.tipoBase === 'Vehículo' && parseFloat(v.largo) > 0),
-                          requirements: quoteRequirements,
-                          rate: rate
+                  <div
+                    key={idx}
+                    onClick={() => {
+                      setSelectedRateIndex(idx);
+                      if (onViewRoute) {
+                        onViewRoute(rate.carrier, null, null, {
+                          isCustomRoute: true,
+                          origin: rate.originUnlocode,
+                          destination: rate.destUnlocode,
+                          originName: rate.originName,
+                          destName: rate.destName,
+                          originCoords: rate.originCoords,
+                          destCoords: rate.destCoords,
+                          carrier: rate.carrier
                         });
-                      }}
-                      style={{ flex: 1, padding: '0.75rem', borderRadius: '6px', border: 'none', background: 'var(--accent-color)', color: '#fff', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
-                      ✅ Seleccionar
-                    </button>
+                      }
+                    }}
+                    style={{
+                      cursor: 'pointer',
+                      position: 'relative',
+                      border: isSelected ? '2px solid var(--accent-color)' : '1px solid var(--border-color)',
+                      boxShadow: isSelected ? '0 0 0 4px rgba(0, 229, 255, 0.1), 0 8px 16px rgba(0,0,0,0.4)' : '0 2px 4px rgba(0,0,0,0.1)',
+                      borderRadius: '12px',
+                      padding: '1.5rem',
+                      background: isSelected ? 'rgba(0, 229, 255, 0.03)' : 'var(--bg-secondary)',
+                      transition: 'all 0.2s ease-in-out',
+                      transform: isSelected ? 'translateY(-2px)' : 'none',
+                      display: 'flex',
+                      flexDirection: 'column'
+                    }}>
+
+                    {/* Radio button indicator */}
+                    <div style={{ position: 'absolute', top: '1.25rem', right: '1.25rem' }}>
+                      <div style={{
+                        width: '20px', height: '20px', borderRadius: '50%',
+                        border: isSelected ? '6px solid var(--accent-color)' : '2px solid var(--text-secondary)',
+                        background: 'transparent',
+                        transition: 'all 0.2s ease'
+                      }} />
+                    </div>
+
+                    {idx === 0 && (
+                      <div style={{
+                        position: 'absolute', top: '-12px', left: '1rem',
+                        background: '#3fb950', color: '#fff', fontSize: '1rem', fontWeight: 'bold',
+                        padding: '4px 12px', borderRadius: '12px', textTransform: 'uppercase', boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
+                      }}>
+                        ✨ Más Económica
+                      </div>
+                    )}
+
+                    {/* Etiqueta de Ruta */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '1.05rem', fontWeight: 'bold', color: 'var(--text-primary)', marginBottom: '1rem', marginTop: idx === 0 ? '0.5rem' : '0' }}>
+                      <Anchor size={18} style={{ color: 'var(--accent-color)' }} />
+                      <div>
+                        <div style={{ color: 'var(--text-secondary)', fontSize: '1rem', fontWeight: 'normal' }}>RUTA</div>
+                        {rate.originName} → {rate.routeLabel.split('(')[0].trim()}
+                      </div>
+                    </div>
+
+                    <div style={{ pointerEvents: 'none', marginBottom: '1rem' }}>
+                      <RateCard rate={rate} />
+                    </div>
+
+                    {/* Acciones de la Tarjeta */}
+                    <div style={{ display: 'flex', gap: '0.75rem', marginTop: 'auto' }}>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedRateIndex(idx);
+                          if (onViewRoute) {
+                            onViewRoute(rate.carrier, null, null, {
+                              isCustomRoute: true,
+                              origin: rate.originUnlocode,
+                              destination: rate.destUnlocode,
+                              originName: rate.originName,
+                              destName: rate.destName,
+                              originCoords: rate.originCoords,
+                              destCoords: rate.destCoords,
+                              carrier: rate.carrier
+                            });
+                          }
+                        }}
+                        style={{ flex: 1, padding: '0.75rem', borderRadius: '6px', border: '1px solid var(--accent-color)', background: 'transparent', color: 'var(--accent-color)', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
+                        🗺️ Ver en Mapa
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedRateIndex(idx);
+                          setSelectedQuoteForDocument({
+                            client: { clientName, dui, telefono },
+                            location: { city, state, zipCode },
+                            vehicles: vehicles.filter(v => v.tipoBase === 'Vehículo' && parseFloat(v.largo) > 0),
+                            requirements: quoteRequirements,
+                            rate: rate
+                          });
+                        }}
+                        style={{ flex: 1, padding: '0.75rem', borderRadius: '6px', border: 'none', background: 'var(--accent-color)', color: '#fff', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
+                        ✅ Seleccionar
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )})}
+                )
+              })}
             </div>
           </div>
         )}
       </div>
-      
+
       {/* MODAL DE EDICIÓN DE VEHÍCULO */}
       {editingVehicleId && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
           <div style={{ background: 'var(--panel-bg)', border: '1px solid var(--accent-color)', borderRadius: '12px', padding: '2rem', width: '90%', maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }}>
             <h2 style={{ marginTop: 0, marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Car size={24} color="var(--accent-color)"/> Datos del Vehículo
+              <Car size={24} color="var(--accent-color)" /> Datos del Vehículo
             </h2>
             {(() => {
               const v = vehicles.find(veh => veh.id === editingVehicleId);
@@ -1244,8 +5118,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '1.05rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Tipo Base</label>
-                      <select 
-                        value={v.tipoBase} 
+                      <select
+                        value={v.tipoBase}
                         onChange={(e) => handleVehicleChange(v.id, 'tipoBase', e.target.value)}
                         style={{ ...simpleInputStyle, cursor: 'pointer' }}
                       >
@@ -1257,22 +5131,37 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '1.05rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Año</label>
-                      <select 
-                        value={v.anio} 
+                      <select
+                        value={v.anio}
                         onChange={(e) => handleVehicleChange(v.id, 'anio', e.target.value)}
+                        onBlur={() => {
+                          if (v.marca && v.modelo && v.anio && v.tipoBase === 'Vehículo') {
+                            if (vehicleDebounceRef.current[v.id]) clearTimeout(vehicleDebounceRef.current[v.id]);
+                            searchVehicleDimensions(v.id, v.marca, v.modelo, v.anio);
+                          }
+                        }}
                         style={{ ...simpleInputStyle, cursor: 'pointer' }}
                       >
                         <option value="">Seleccione...</option>
                         {(() => {
                           const currentYear = new Date().getFullYear();
                           const maxYear = currentYear + 1;
-                          const numYears = v.tipoBase === 'Camión' ? 15 : 8;
+                          const isGtDest = isVehicleMode
+                            ? (selectedDestCountry?.codigo === 'GT')
+                            : String(containerDestCode || '').startsWith('GT');
+                          const numYears = isGtDest
+                            ? (maxYear - 1960)
+                            : (v.tipoBase === 'Camión' ? 15 : 8);
                           return Array.from({ length: numYears + 1 }, (_, i) => maxYear - i).map(y => (
                             <option key={y} value={y}>{y}</option>
                           ));
                         })()}
                       </select>
                       {(() => {
+                        const isGtDest = isVehicleMode
+                          ? (selectedDestCountry?.codigo === 'GT')
+                          : String(containerDestCode || '').startsWith('GT');
+                        if (isGtDest) return null;
                         const currentYear = new Date().getFullYear();
                         const numYears = v.tipoBase === 'Camión' ? 15 : 8;
                         const oldestYear = currentYear + 1 - numYears;
@@ -1290,12 +5179,18 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
                   <div style={{ marginBottom: '1rem', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '1.05rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Marca</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       list="makes-list"
-                      value={v.marca} 
-                      onChange={(e) => handleVehicleChange(v.id, 'marca', e.target.value)} 
-                      style={simpleInputStyle} 
+                      value={v.marca}
+                      onChange={(e) => handleVehicleChange(v.id, 'marca', e.target.value)}
+                      onBlur={() => {
+                        if (v.marca && v.modelo && v.anio && v.tipoBase === 'Vehículo') {
+                          if (vehicleDebounceRef.current[v.id]) clearTimeout(vehicleDebounceRef.current[v.id]);
+                          searchVehicleDimensions(v.id, v.marca, v.modelo, v.anio);
+                        }
+                      }}
+                      style={simpleInputStyle}
                     />
                     <datalist id="makes-list">
                       {vehicleMakes.map(m => (
@@ -1306,14 +5201,20 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
                   <div style={{ marginBottom: '1rem', position: 'relative' }}>
                     <label style={{ display: 'block', fontSize: '1.05rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Modelo</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       list={`models-list-${v.id}`}
-                      value={v.modelo} 
-                      onChange={(e) => handleVehicleChange(v.id, 'modelo', e.target.value)} 
-                      style={{...simpleInputStyle, paddingRight: '2.5rem'}} 
+                      value={v.modelo}
+                      onChange={(e) => handleVehicleChange(v.id, 'modelo', e.target.value)}
+                      onBlur={() => {
+                        if (v.marca && v.modelo && v.anio && v.tipoBase === 'Vehículo') {
+                          if (vehicleDebounceRef.current[v.id]) clearTimeout(vehicleDebounceRef.current[v.id]);
+                          searchVehicleDimensions(v.id, v.marca, v.modelo, v.anio);
+                        }
+                      }}
+                      style={{ ...simpleInputStyle, paddingRight: '2.5rem' }}
                     />
-                    
+
                     {v.modelOptions && v.modelOptions.length > 0 && (
                       <datalist id={`models-list-${v.id}`}>
                         {v.modelOptions.map(opt => (
@@ -1323,20 +5224,41 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     )}
 
                     {v.loadingAPI && (
-                      <div style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(10%)' }}>
-                        <Loader2 size={18} color="var(--accent-color)" className="spin-animation" />
-                      </div>
+                      <>
+                        <div style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(10%)' }}>
+                          <Loader2 size={18} color="var(--accent-color)" className="spin-animation" />
+                        </div>
+                        <div style={{ marginTop: '8px', color: '#38bdf8', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.2)', padding: '7px 12px', borderRadius: '6px' }}>
+                          <Loader2 size={15} color="#38bdf8" className="spin-animation" />
+                          <span>Consultando base de datos, CarAPI e Inteligencia Artificial (Plan C)...</span>
+                        </div>
+                      </>
                     )}
-                    
-                    {v.notFound && (
+
+                    {v.notFound && !v.loadingAPI && (
                       <div style={{ marginTop: '8px', color: '#d97706', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(217, 119, 6, 0.1)', padding: '8px', borderRadius: '6px' }}>
                         <span>⚠</span> No encontramos medidas para este modelo. Por favor digítalas manualmente.
                       </div>
                     )}
-                    
-                    {v.trim && !v.notFound && !v.loadingAPI && (
-                      <div style={{ marginTop: '8px', color: '#3fb950', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(63, 185, 80, 0.1)', padding: '8px', borderRadius: '6px' }}>
-                        <CheckCircle2 size={16} /> Medidas obtenidas: {v.trim}
+
+                    {v.trim && !v.notFound && !v.loadingAPI && (v.isAI || (v.trim && v.trim.includes('Plan C'))) && (
+                      <div style={{ marginTop: '8px', color: '#c084fc', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(192, 132, 252, 0.12)', border: '1px solid rgba(192, 132, 252, 0.3)', padding: '7px 12px', borderRadius: '6px' }}>
+                        <Sparkles size={16} color="#c084fc" />
+                        <span><strong>Plan C (IA):</strong> Medidas obtenidas con Inteligencia Artificial: {v.trim}</span>
+                      </div>
+                    )}
+
+                    {v.trim && !v.notFound && !v.loadingAPI && (v.isFallback || (v.trim && v.trim.includes('Plan B'))) && (
+                      <div style={{ marginTop: '8px', color: '#38bdf8', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.25)', padding: '7px 12px', borderRadius: '6px' }}>
+                        <CheckCircle2 size={16} color="#38bdf8" />
+                        <span><strong>Plan B:</strong> {v.trim}</span>
+                      </div>
+                    )}
+
+                    {v.trim && !v.notFound && !v.loadingAPI && !v.isAI && !v.isFallback && !(v.trim && (v.trim.includes('Plan B') || v.trim.includes('Plan C'))) && (
+                      <div style={{ marginTop: '8px', color: '#3fb950', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(63, 185, 80, 0.1)', border: '1px solid rgba(63, 185, 80, 0.25)', padding: '7px 12px', borderRadius: '6px' }}>
+                        <CheckCircle2 size={16} color="#3fb950" />
+                        <span><strong>Plan A (Oficial):</strong> Medidas obtenidas: {v.trim}</span>
                       </div>
                     )}
                   </div>
@@ -1363,7 +5285,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                   )}
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2rem', gap: '1rem' }}>
-                    <button 
+                    <button
                       onClick={() => {
                         if (!backupVehicle) {
                           setVehicles(prev => prev.filter(veh => veh.id !== editingVehicleId));
@@ -1371,7 +5293,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                           setVehicles(prev => prev.map(veh => veh.id === editingVehicleId ? backupVehicle : veh));
                         }
                         setEditingVehicleId(null);
-                      }} 
+                      }}
                       style={{ background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border-color)', padding: '0.85rem 1.5rem', borderRadius: '8px', fontSize: '1rem', fontWeight: 'bold', cursor: 'pointer' }}>
                       Cancelar
                     </button>
@@ -1390,61 +5312,61 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
           <div style={{ background: 'var(--panel-bg)', border: '1px solid var(--accent-color)', borderRadius: '12px', padding: '2rem', width: '90%', maxWidth: '400px', boxShadow: '0 10px 25px rgba(0,0,0,0.5)' }}>
             <h2 style={{ marginTop: 0, marginBottom: '1.5rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <User size={24} color="var(--accent-color)"/> Datos del Cliente
+              <User size={24} color="var(--accent-color)" /> Datos del Cliente
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Fecha de Cotización</label>
-                <input 
-                  type="date" 
-                  value={fechaCotizacion} 
-                  onChange={e => setFechaCotizacion(e.target.value)} 
-                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                <input
+                  type="date"
+                  value={fechaCotizacion}
+                  onChange={e => setFechaCotizacion(e.target.value)}
+                  style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                 />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Nombre Completo</label>
-                <input 
-                  type="text" 
-                  placeholder="Ej: Juan Pérez" 
-                  value={clientName} 
-                  onChange={e => setClientName(e.target.value)} 
-                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                <input
+                  type="text"
+                  placeholder="Ej: Juan Pérez"
+                  value={clientName}
+                  onChange={e => setClientName(e.target.value)}
+                  style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                 />
               </div>
               <div style={{ position: 'relative' }}>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Teléfono</label>
-                <input 
-                  type="text" 
-                  placeholder="Ej: (555) 555-5555 o 7777-7777" 
-                  value={telefono} 
+                <input
+                  type="text"
+                  placeholder="Ej: (555) 555-5555 o 7777-7777"
+                  value={telefono}
                   onChange={e => {
                     setTelefono(e.target.value);
                     setTelefonoError('');
-                  }} 
+                  }}
                   style={{
-                    ...simpleInputStyle, 
-                    padding: '0.5rem 0.75rem', 
+                    ...simpleInputStyle,
+                    padding: '0.5rem 0.75rem',
                     fontSize: '0.95rem',
                     borderColor: telefonoError ? '#ef4444' : 'var(--border-color)'
-                  }} 
+                  }}
                 />
                 {telefonoError && <div style={{ color: '#ef4444', fontSize: '0.8rem', position: 'absolute', bottom: '-20px', right: 0, fontWeight: 'bold' }}>{telefonoError}</div>}
               </div>
               <div style={{ position: 'relative' }}>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>DUI</label>
-                <input 
-                  type="text" 
-                  placeholder="Ej: 12345678-9" 
-                  value={dui} 
-                  onChange={handleDuiChange} 
+                <input
+                  type="text"
+                  placeholder="Ej: 12345678-9"
+                  value={dui}
+                  onChange={handleDuiChange}
                   maxLength={10}
                   style={{
-                    ...simpleInputStyle, 
+                    ...simpleInputStyle,
                     padding: '0.5rem 0.75rem',
                     fontSize: '0.95rem',
                     borderColor: duiError ? '#ef4444' : (dui.length === 10 && !duiError ? '#3fb950' : 'var(--border-color)')
-                  }} 
+                  }}
                 />
                 {duiError && <div style={{ color: '#ef4444', fontSize: '0.8rem', position: 'absolute', bottom: '-20px', right: 0, fontWeight: 'bold' }}>{duiError}</div>}
               </div>
@@ -1452,10 +5374,10 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
               {/* NEW FIELDS START */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Estatus Migratorio</label>
-                <select 
-                  value={estatusMigratorio} 
-                  onChange={e => setEstatusMigratorio(e.target.value)} 
-                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}}
+                <select
+                  value={estatusMigratorio}
+                  onChange={e => setEstatusMigratorio(e.target.value)}
+                  style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                 >
                   <option value="">Seleccione...</option>
                   <option value="TPS">TPS</option>
@@ -1467,10 +5389,10 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Ubicación Actual</label>
-                <select 
-                  value={ubicacionActual} 
-                  onChange={e => setUbicacionActual(e.target.value)} 
-                  style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}}
+                <select
+                  value={ubicacionActual}
+                  onChange={e => setUbicacionActual(e.target.value)}
+                  style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                 >
                   <option value="">Seleccione...</option>
                   <option value="USA">USA</option>
@@ -1478,25 +5400,39 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 </select>
               </div>
 
+              <div>
+                <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>¿Desea contenedor de 20 o 40?</label>
+                <select
+                  value={tipoContenedor}
+                  onChange={e => setTipoContenedor(e.target.value)}
+                  style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
+                >
+                  <option value="">Seleccione...</option>
+                  <option value="20">Contenedor de 20'</option>
+                  <option value="40">Contenedor de 40'</option>
+                  <option value="20 o 40">20' o 40' (Indiferente)</option>
+                </select>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Contacto Alterno (Nombre)</label>
-                  <input 
-                    type="text" 
-                    placeholder="Ej: María Pérez" 
-                    value={contactoAlternoNombre} 
-                    onChange={e => setContactoAlternoNombre(e.target.value)} 
-                    style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                  <input
+                    type="text"
+                    placeholder="Ej: María Pérez"
+                    value={contactoAlternoNombre}
+                    onChange={e => setContactoAlternoNombre(e.target.value)}
+                    style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                   />
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Contacto Alterno (Tel)</label>
-                  <input 
-                    type="text" 
-                    placeholder="Ej: (555) 555-5555" 
-                    value={contactoAlternoTelefono} 
-                    onChange={e => setContactoAlternoTelefono(e.target.value)} 
-                    style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                  <input
+                    type="text"
+                    placeholder="Ej: (555) 555-5555"
+                    value={contactoAlternoTelefono}
+                    onChange={e => setContactoAlternoTelefono(e.target.value)}
+                    style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                   />
                 </div>
               </div>
@@ -1508,19 +5444,19 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 </label>
                 {usaTercero && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.5rem' }}>
-                    <input 
-                      type="text" 
-                      placeholder="Nombre del tercero" 
-                      value={nombreTercero} 
-                      onChange={e => setNombreTercero(e.target.value)} 
-                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    <input
+                      type="text"
+                      placeholder="Nombre del tercero"
+                      value={nombreTercero}
+                      onChange={e => setNombreTercero(e.target.value)}
+                      style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                     />
-                    <input 
-                      type="text" 
-                      placeholder="Parentesco" 
-                      value={parentescoTercero} 
-                      onChange={e => setParentescoTercero(e.target.value)} 
-                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    <input
+                      type="text"
+                      placeholder="Parentesco"
+                      value={parentescoTercero}
+                      onChange={e => setParentescoTercero(e.target.value)}
+                      style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                     />
                   </div>
                 )}
@@ -1533,28 +5469,28 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                 </label>
                 {usaCuarto && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.5rem' }}>
-                    <input 
-                      type="text" 
-                      placeholder="Nombre del cuarto" 
-                      value={nombreCuarto} 
-                      onChange={e => setNombreCuarto(e.target.value)} 
-                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    <input
+                      type="text"
+                      placeholder="Nombre del cuarto"
+                      value={nombreCuarto}
+                      onChange={e => setNombreCuarto(e.target.value)}
+                      style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                     />
-                    <input 
-                      type="text" 
-                      placeholder="Parentesco" 
-                      value={parentescoCuarto} 
-                      onChange={e => setParentescoCuarto(e.target.value)} 
-                      style={{...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem'}} 
+                    <input
+                      type="text"
+                      placeholder="Parentesco"
+                      value={parentescoCuarto}
+                      onChange={e => setParentescoCuarto(e.target.value)}
+                      style={{ ...simpleInputStyle, padding: '0.5rem 0.75rem', fontSize: '0.95rem' }}
                     />
                   </div>
                 )}
               </div>
               {/* NEW FIELDS END */}
             </div>
-            
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2.5rem', gap: '1rem' }}>
-              <button 
+              <button
                 onClick={() => {
                   if (backupClient) {
                     setClientName(backupClient.clientName);
@@ -1571,15 +5507,16 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                     setNombreCuarto(backupClient.nombreCuarto);
                     setParentescoCuarto(backupClient.parentescoCuarto);
                     setFechaCotizacion(backupClient.fechaCotizacion);
+                    setTipoContenedor(backupClient.tipoContenedor || '');
                   }
                   setTelefonoError('');
                   setDuiError('');
                   setIsClientModalOpen(false);
-                }} 
+                }}
                 style={{ background: 'transparent', color: 'var(--text-secondary)', border: '1px solid var(--border-color)', padding: '0.75rem 1.5rem', borderRadius: '8px', fontSize: '1rem', fontWeight: 'bold', cursor: 'pointer' }}>
                 Cancelar
               </button>
-              <button 
+              <button
                 onClick={() => {
                   let hasError = false;
 
@@ -1600,7 +5537,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
                   if (hasError) return;
 
                   setIsClientModalOpen(false);
-                }} 
+                }}
                 disabled={!clientName}
                 style={{ background: 'var(--accent-color)', color: '#fff', border: 'none', padding: '0.75rem 2rem', borderRadius: '8px', fontSize: '1rem', fontWeight: 'bold', cursor: clientName ? 'pointer' : 'not-allowed', opacity: clientName ? 1 : 0.5, boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
                 Guardar
@@ -1609,11 +5546,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound }) => {
           </div>
         </div>
       )}
-      
+
       {/* Modal de Cotización Formal */}
-      <QuoteDocumentModal 
-        quote={selectedQuoteForDocument} 
-        onClose={() => setSelectedQuoteForDocument(null)} 
+      <QuoteDocumentModal
+        quote={selectedQuoteForDocument}
+        onClose={() => setSelectedQuoteForDocument(null)}
       />
     </div>
   );
