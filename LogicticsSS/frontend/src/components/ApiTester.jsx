@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import { Play, Code2, Layers, Settings2, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
@@ -155,7 +156,7 @@ const ApiTester = () => {
       // Validar JSON
       const parsedRequest = JSON.parse(requestJson);
       
-      let url = 'http://localhost:5001/api/v1/dynamic/test';
+      let url = `${API_BASE_URL}/api/v1/dynamic/test`;
       if (testMode === 'STANDARD') {
         url += `/standard/${selectedService}`;
       } else {

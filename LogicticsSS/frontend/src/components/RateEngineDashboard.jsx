@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { MapPin, Loader2, CheckCircle2, Building, Map, Car, Plus, Trash2, Box, Ship, ChevronDown, ChevronRight, Anchor, User, Sparkles, Navigation, Maximize2, X, Copy, Check } from 'lucide-react';
 import { createPortal } from 'react-dom';
@@ -72,7 +73,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       municipio: svMunicipio,
       distrito: svDistrito
     });
-    fetch(`http://localhost:5001/api/v1/routes/aduana-san-bartolo?${params.toString()}`)
+    fetch(`${API_BASE_URL}/api/v1/routes/aduana-san-bartolo?${params.toString()}`)
       .then((r) => r.json())
       .then((data) => {
         if (!cancelled && data && data.success) {
@@ -795,7 +796,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
   // Cargar países destino habilitados para vehículos desde PostgreSQL
   useEffect(() => {
-    fetch('http://localhost:5001/api/v1/proveedores-yardas/paises-destino')
+    fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/paises-destino`)
       .then((r) => r.json())
       .then((json) => {
         if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
@@ -808,8 +809,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   useEffect(() => {
     // Fetch initial static data from backend
     Promise.all([
-      fetch('http://localhost:5001/api/v1/catalogs/vehicles/makes').then(r => r.json()),
-      fetch('http://localhost:5001/api/v1/catalogs/vehicles/fallback-dimensions').then(r => r.json())
+      fetch(`${API_BASE_URL}/api/v1/catalogs/vehicles/makes`).then(r => r.json()),
+      fetch(`${API_BASE_URL}/api/v1/catalogs/vehicles/fallback-dimensions`).then(r => r.json())
     ])
       .then(([makes, dimensions]) => {
         if (Array.isArray(makes)) {
@@ -1240,7 +1241,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         let cfgActual = cargosConfig;
         if (yardasBase.length === 0) {
           const q = originCoords ? `?lat=${originCoords.lat}&lng=${originCoords.lon}` : '';
-          const res = await fetch(`http://localhost:5001/api/v1/proveedores-yardas/cercanas${q}`);
+          const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cercanas${q}`);
           if (res.ok) {
             const json = await res.json();
             if (json.cargos) {
@@ -1420,7 +1421,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     setVehicles(prev => prev.map(v => v.id === id ? { ...v, loadingAPI: true, notFound: false, lastSearchedKey: searchKey } : v));
 
     try {
-      const res = await fetch(`http://localhost:5001/api/v1/catalogs/vehicles/search?make=${encodeURIComponent(cleanMake)}&model=${encodeURIComponent(cleanModel)}&year=${cleanYear}`);
+      const res = await fetch(`${API_BASE_URL}/api/v1/catalogs/vehicles/search?make=${encodeURIComponent(cleanMake)}&model=${encodeURIComponent(cleanModel)}&year=${cleanYear}`);
       const data = await res.json();
 
       setVehicles(prev => prev.map(v => {
@@ -1681,7 +1682,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
     // Guardar en DB
     try {
-      await fetch('http://localhost:5001/api/v1/quotes/menaje', {
+      await fetch(`${API_BASE_URL}/api/v1/quotes/menaje`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1721,7 +1722,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
           let cfgActual = cargosConfig;
           if (yardasBase.length === 0) {
             const q = originCoords ? `?lat=${originCoords.lat}&lng=${originCoords.lon}` : '';
-            const res = await fetch(`http://localhost:5001/api/v1/proveedores-yardas/cercanas${q}`);
+            const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cercanas${q}`);
             if (res.ok) {
               const json = await res.json();
               if (json.cargos) {
@@ -1784,7 +1785,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         if (port.id === 'SVSAL') continue; // Skip land route marker if present
         for (const dest of destinations) {
           try {
-            const response = await fetch(`http://localhost:5001/api/v1/rates/offer?origin=${port.unlocode}&destination=${dest.unlocode}&carrier=MSC`);
+            const response = await fetch(`${API_BASE_URL}/api/v1/rates/offer?origin=${port.unlocode}&destination=${dest.unlocode}&carrier=MSC`);
             const data = await response.json();
 
             if (data.success && data.data && data.data.length > 0) {
@@ -2711,7 +2712,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     if (true) {
       setLoadingPorts(true);
       try {
-        const res = await fetch(`http://localhost:5001/api/v1/proveedores-yardas/cercanas?lat=${lat}&lng=${lon}`);
+        const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cercanas?lat=${lat}&lng=${lon}`);
         if (res.ok) {
           const json = await res.json();
           if (json.cargos) {
@@ -2725,7 +2726,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             let duration_formatted = null;
             let geometry = null;
             try {
-              const routeRes = await fetch(`http://localhost:5001/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${y.latitude}&destinationLng=${y.longitude}`);
+              const routeRes = await fetch(`${API_BASE_URL}/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${y.latitude}&destinationLng=${y.longitude}`);
               if (routeRes.ok) {
                 const routeData = await routeRes.json();
                 if (routeData.success) {
@@ -2770,14 +2771,14 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     }
     setLoadingPorts(true);
     try {
-      const res = await fetch(`http://localhost:5001/api/v1/referential/closest-ports?lat=${lat}&lng=${lon}&carrierId=5&limit=3`);
+      const res = await fetch(`${API_BASE_URL}/api/v1/referential/closest-ports?lat=${lat}&lng=${lon}&carrierId=5&limit=3`);
       if (res.ok) {
         const data = await res.json();
 
         // Fetch driving routes for each port
         const portsWithRoutes = await Promise.all(data.map(async (port) => {
           try {
-            const routeRes = await fetch(`http://localhost:5001/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${port.latitude}&destinationLng=${port.longitude}`);
+            const routeRes = await fetch(`${API_BASE_URL}/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${port.latitude}&destinationLng=${port.longitude}`);
             if (routeRes.ok) {
               const routeData = await routeRes.json();
               if (routeData.success) {
@@ -2825,7 +2826,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       const destLat = 13.7025;
       const destLon = -89.1086;
 
-      const routeRes = await fetch(`http://localhost:5001/api/v1/routes/driving?originLat=${originCoords.lat}&originLng=${originCoords.lon}&destinationLat=${destLat}&destinationLng=${destLon}`);
+      const routeRes = await fetch(`${API_BASE_URL}/api/v1/routes/driving?originLat=${originCoords.lat}&originLng=${originCoords.lon}&destinationLat=${destLat}&destinationLng=${destLon}`);
       if (routeRes.ok) {
         const routeData = await routeRes.json();
         if (routeData.success) {

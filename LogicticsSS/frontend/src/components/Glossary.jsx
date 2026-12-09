@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import './Glossary.css';
 import { Search } from 'lucide-react';
@@ -12,7 +13,7 @@ const Glossary = () => {
     const fetchGlossary = async () => {
       try {
         // Conectar usando la URL absoluta del backend local
-        const response = await fetch('http://localhost:5001/api/v1/catalogs/glosario');
+        const response = await fetch(`${API_BASE_URL}/api/v1/catalogs/glosario`);
         if (!response.ok) {
           throw new Error('Error al cargar el glosario');
         }

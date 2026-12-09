@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import './VesselTracking.css';
 import ShipmentStatusCard from './ShipmentStatusCard';
@@ -20,7 +21,7 @@ const VesselTrackingDashboard = ({ initialContainer = '' }) => {
 
     try {
       // Using the agnostic alias endpoint requested
-      const response = await fetch(`http://localhost:5001/api/msc/container/${containerNumber}?carrier=MOCK`);
+      const response = await fetch(`${API_BASE_URL}/api/msc/container/${containerNumber}?carrier=MOCK`);
       const data = await response.json();
 
       if (!response.ok || !data.success) {

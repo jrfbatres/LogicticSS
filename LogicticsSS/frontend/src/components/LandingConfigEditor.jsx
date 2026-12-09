@@ -1,7 +1,8 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState } from 'react';
 import { X, Upload, Save, RotateCcw, Image as ImageIcon, Type, Globe, Check, Loader2 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:5001/api/v1/landing-config';
+const API_BASE = `${API_BASE_URL}/api/v1/landing-config`;
 
 export default function LandingConfigEditor({
   isOpen,

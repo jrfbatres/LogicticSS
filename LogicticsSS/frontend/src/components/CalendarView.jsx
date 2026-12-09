@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -8,7 +9,7 @@ const CalendarView = () => {
   const [events, setEvents] = useState([]);
 
   useEffect(() => {
-    fetch('http://localhost:5001/api/v1/tareas')
+    fetch(`${API_BASE_URL}/api/v1/tareas`)
       .then(res => res.json())
       .then(data => {
         if (data.success) {

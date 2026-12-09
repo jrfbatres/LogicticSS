@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { Bot, Send } from 'lucide-react';
 
@@ -58,7 +59,7 @@ export default function AgentPanel({ isMobileView, isFullPage = false }) {
       setIsLoading(true);
 
       try {
-        const response = await fetch('http://localhost:5001/api/v1/agent/chat', {
+        const response = await fetch(`${API_BASE_URL}/api/v1/agent/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: newMessages })

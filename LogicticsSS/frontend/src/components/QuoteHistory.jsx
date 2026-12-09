@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import { Clock, Phone, MapPin, CheckCircle, Circle, Loader2, MessageCircle, Trash2, Edit2, X } from 'lucide-react';
 
@@ -10,7 +11,7 @@ const QuoteHistory = () => {
   const fetchQuotes = async () => {
     setLoading(true);
     try {
-      const response = await fetch('http://localhost:5001/api/v1/quotes/menaje');
+      const response = await fetch(`${API_BASE_URL}/api/v1/quotes/menaje`);
       const json = await response.json();
       if (json.success) {
         setQuotes(json.data);
@@ -28,7 +29,7 @@ const QuoteHistory = () => {
 
   const toggleSeguimiento = async (id, currentState) => {
     try {
-      const response = await fetch(`http://localhost:5001/api/v1/quotes/menaje/${id}/seguimiento`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/quotes/menaje/${id}/seguimiento`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ seguimiento: !currentState })
@@ -45,7 +46,7 @@ const QuoteHistory = () => {
   const handleDelete = async (id) => {
     if (window.confirm('¿Estás seguro de que deseas ocultar esta cotización? (Podrás restaurarla desde la base de datos)')) {
       try {
-        const response = await fetch(`http://localhost:5001/api/v1/quotes/menaje/${id}`, {
+        const response = await fetch(`${API_BASE_URL}/api/v1/quotes/menaje/${id}`, {
           method: 'DELETE'
         });
         const json = await response.json();
@@ -61,7 +62,7 @@ const QuoteHistory = () => {
   const handleSaveEdit = async () => {
     setIsSaving(true);
     try {
-      const response = await fetch(`http://localhost:5001/api/v1/quotes/menaje/${editingQuote.id}`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/quotes/menaje/${editingQuote.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingQuote)

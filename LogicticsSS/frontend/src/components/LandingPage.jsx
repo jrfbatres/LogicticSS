@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import {
   Ship,
@@ -141,7 +142,7 @@ export default function LandingPage({
   // Cargar configuración persistida desde PostgreSQL (en tiempo real)
   useEffect(() => {
     let cancelled = false;
-    fetch('http://localhost:5001/api/v1/landing-config')
+    fetch(`${API_BASE_URL}/api/v1/landing-config`)
       .then((r) => r.json())
       .then((json) => {
         if (!cancelled && json && json.success && json.data && typeof json.data === 'object') {

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import { CheckCircle2, Circle, AlertCircle, Clock } from 'lucide-react';
 
@@ -11,7 +12,7 @@ const TasksDashboard = () => {
 
   const fetchTareas = () => {
     setLoading(true);
-    fetch('http://localhost:5001/api/v1/tareas')
+    fetch(`${API_BASE_URL}/api/v1/tareas`)
       .then(res => res.json())
       .then(data => {
         if (data.success) {
@@ -25,7 +26,7 @@ const TasksDashboard = () => {
   const toggleStatus = async (id, currentStatus) => {
     const newStatus = currentStatus === 'COMPLETADA' ? 'PENDIENTE' : 'COMPLETADA';
     try {
-      await fetch(`http://localhost:5001/api/v1/tareas/${id}/estado`, {
+      await fetch(`${API_BASE_URL}/api/v1/tareas/${id}/estado`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ estado: newStatus, porcentaje_avance: newStatus === 'COMPLETADA' ? 100 : 0 })

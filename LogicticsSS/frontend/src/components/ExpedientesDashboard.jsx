@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import { FolderOpen, FileText, Upload, Plus, ChevronLeft, Clock, CheckCircle2, Circle } from 'lucide-react';
 
@@ -13,7 +14,7 @@ const ExpedientesDashboard = () => {
 
   const fetchExpedientes = () => {
     setLoading(true);
-    fetch('http://localhost:5001/api/v1/expedientes')
+    fetch(`${API_BASE_URL}/api/v1/expedientes`)
       .then(res => res.json())
       .then(data => {
         if (data.success) {
@@ -26,7 +27,7 @@ const ExpedientesDashboard = () => {
 
   const loadExpedienteDetails = (id) => {
     setLoading(true);
-    fetch(`http://localhost:5001/api/v1/expedientes/${id}`)
+    fetch(`${API_BASE_URL}/api/v1/expedientes/${id}`)
       .then(res => res.json())
       .then(data => {
         if (data.success) {
@@ -112,7 +113,7 @@ const ExpedientesDashboard = () => {
                         <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', overflowX: 'auto', paddingBottom: '5px' }}>
                           {thumbs.map(thumb => (
                             <div key={thumb.id} style={{ width: '60px', height: '60px', borderRadius: '4px', overflow: 'hidden', border: '1px solid #333', flexShrink: 0, background: '#111' }}>
-                              <img src={`http://localhost:5001/api/v1/expedientes/archivos/${thumb.id}/thumbnail`} alt="thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(ev) => ev.target.style.display = 'none'} />
+                              <img src={`${API_BASE_URL}/api/v1/expedientes/archivos/${thumb.id}/thumbnail`} alt="thumb" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(ev) => ev.target.style.display = 'none'} />
                             </div>
                           ))}
                           {thumbs.length === 0 && (
@@ -149,7 +150,7 @@ const ExpedientesDashboard = () => {
                   {e.archivos?.map(a => (
                     <tr key={a.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                       <td style={{ padding: '12px 15px' }}>
-                        <a href={`http://localhost:5001/api/v1/expedientes/archivos/${a.id}/descargar`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-color)', textDecoration: 'none' }}>
+                        <a href={`${API_BASE_URL}/api/v1/expedientes/archivos/${a.id}/descargar`} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-color)', textDecoration: 'none' }}>
                           {a.nombre_original}
                         </a>
                       </td>

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup, Line, Marker } from 'react-simple-maps';
 import { Plus, Minus, RotateCcw } from 'lucide-react';
@@ -178,7 +179,7 @@ export default function MapChart({
   };
 
   useEffect(() => {
-    fetch('http://localhost:5001/api/rutas-mapeo-total')
+    fetch(`${API_BASE_URL}/api/rutas-mapeo-total`)
       .then(res => res.json())
       .then(data => {
         // Transform API data to grouped map data
