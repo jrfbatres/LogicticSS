@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
 const crypto = require('crypto');
-const { v4: uuidv4 } = require('uuid');
+const uuidv4 = () => crypto.randomUUID();
 
 const STORAGE_PATH = process.env.DOCUMENT_STORAGE_PATH || path.join(__dirname, '../../uploads/expedientes');
 const IMAGE_MAX_DIMENSION = parseInt(process.env.IMAGE_MAX_DIMENSION) || 2000;

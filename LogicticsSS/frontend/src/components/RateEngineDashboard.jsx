@@ -512,15 +512,32 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     setCopyImageStatus('copying');
     try {
       const W = 760;
-      const H = 810;
+      const H = 895;
       const PAD = 34;
       const FONT = 'Segoe UI, Inter, system-ui, -apple-system, sans-serif';
-      const fmt = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const fmt = (n) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
       const precioFrio = Number(quote.sinCarga.total);
       const menajeExtra = Number((Number(quote.conCarga.total) - precioFrio).toFixed(2));
       const gruaUsd = Number(quote.grua_usd || 0);
       const esSV = !quote.destinoPais || String(quote.destinoPais).toLowerCase().includes('salvador');
+      const vehiculosTexto = (Array.isArray(vehicles) && vehicles.length > 0)
+        ? vehicles
+            .map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ') || v.tipoBase || 'Vehículo')
+            .join(', ')
+        : 'Vehículo';
+      const origenClienteTxt = (quote.origenCliente || resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || ''))).trim();
+      const yardaTxt = quote.yarda && quote.ubicacion && !String(quote.ubicacion).toLowerCase().includes(String(quote.yarda).toLowerCase())
+        ? `${quote.yarda} (${quote.ubicacion})`
+        : (quote.ubicacion || quote.yarda || 'USA');
+      const rutaSalidaTexto = gruaUsd > 0 && origenClienteTxt
+        ? `Desde: ${origenClienteTxt}  →  ${quote.destinoPais || 'El Salvador'}`
+        : `Saliendo desde yarda: ${yardaTxt}  →  ${quote.destinoPais || 'El Salvador'}`;
+      const fechaVigencia = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-SV', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
 
       let logoImg = null;
       try {
@@ -632,6 +649,25 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         ctx.fillText('Exoneración de impuestos', pillX + 48, pillY + 26);
       }
 
+      // 3.5) Banda informativa: Vehículo y Desde dónde
+      const infoY = esSV ? 298 : 254;
+      const infoH = 54;
+      ctx.fillStyle = '#f8fafc';
+      roundRect(PAD, infoY, W - PAD * 2, infoH, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      roundRect(PAD, infoY, W - PAD * 2, infoH, 12);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `800 16px ${FONT}`;
+      ctx.fillText(`🚗 Vehículo: ${vehiculosTexto}`, W / 2, infoY + 22, W - PAD * 2 - 24);
+      ctx.fillStyle = '#334155';
+      ctx.font = `600 14.5px ${FONT}`;
+      ctx.fillText(`📍 ${rutaSalidaTexto}`, W / 2, infoY + 43, W - PAD * 2 - 24);
+
       // 4) 5 filas de beneficios
       const beneficios = [
         { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta ${quote.destinoPais || 'El Salvador'}.` },
@@ -641,7 +677,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
       ];
 
-      let by = 312;
+      let by = infoY + infoH + 16;
       ctx.textAlign = 'left';
       for (let i = 0; i < beneficios.length; i++) {
         const b = beneficios[i];
@@ -680,7 +716,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       }
 
       // 5) Caja inferior: Opciones adicionales
-      const boxY = 674;
+      const boxY = by + 10;
       const boxH = 104;
       ctx.fillStyle = '#f1f5f9';
       roundRect(PAD, boxY, W - PAD * 2, boxH, 18);
@@ -725,6 +761,12 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.fillStyle = '#2563eb';
       ctx.font = `900 20px ${FONT}`;
       ctx.fillText(gruaUsd > 0 ? `Desde + ${fmt(gruaUsd)}` : 'Por cotizar', 540, boxY + 82);
+
+      // 6) Pie de vigencia de 30 días
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#64748b';
+      ctx.font = `600 14px ${FONT}`;
+      ctx.fillText(`📅 Cotización válida por 30 días (vigencia hasta el ${fechaVigencia})`, W / 2, boxY + boxH + 28);
 
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('No se pudo generar la imagen comercial');
@@ -4474,6 +4516,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                     const precioFrio = Number(selectedYardQuote.sinCarga.total);
                     const menajeExtraUsd = Number((Number(selectedYardQuote.conCarga.total) - precioFrio).toFixed(2));
                     const esSVDest = !selectedYardQuote.destinoPais || String(selectedYardQuote.destinoPais).toLowerCase().includes('salvador');
+                    const vehiculosResumenTexto = (Array.isArray(vehicles) && vehicles.length > 0)
+                      ? vehicles
+                          .map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ') || v.tipoBase || 'Vehículo')
+                          .join(', ')
+                      : 'Vehículo';
+                    const yardaResumenTxt = selectedYardQuote.yarda && selectedYardQuote.ubicacion && !String(selectedYardQuote.ubicacion).toLowerCase().includes(String(selectedYardQuote.yarda).toLowerCase())
+                      ? `${selectedYardQuote.yarda} (${selectedYardQuote.ubicacion})`
+                      : (selectedYardQuote.ubicacion || selectedYardQuote.yarda || 'USA');
+                    const rutaSalidaResumenTexto = gruaUsd > 0 && origenDireccion && origenDireccion !== 'tu dirección'
+                      ? `Desde: ${origenDireccion} → ${selectedYardQuote.destinoPais || 'El Salvador'}`
+                      : `Saliendo desde yarda: ${yardaResumenTxt} → ${selectedYardQuote.destinoPais || 'El Salvador'}`;
+                    const fechaVigenciaTexto = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-SV', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric'
+                    });
                     return (
                   <>
                     {/* 2 TABS: Resumen Comercial (estilo flyer) vs Detalle / Desglose */}
@@ -4584,6 +4642,24 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           )}
                         </div>
 
+                        {/* Vehículo y Desde dónde */}
+                        <div style={{
+                          marginTop: '0.65rem',
+                          background: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '10px',
+                          padding: '0.55rem 0.75rem',
+                          textAlign: 'center',
+                          lineHeight: 1.35
+                        }}>
+                          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0a1931' }}>
+                            🚗 Vehículo: {vehiculosResumenTexto}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
+                            📍 {rutaSalidaResumenTexto}
+                          </div>
+                        </div>
+
                         {/* Lista de 5 beneficios */}
                         <div style={{ display: 'flex', flexDirection: 'column', marginTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
                           {[
@@ -4656,6 +4732,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                               {gruaUsd > 0 ? `Desde + ${fmtUsd(gruaUsd)}` : 'Por cotizar'}
                             </div>
                           </div>
+                        </div>
+
+                        {/* Vigencia 30 días */}
+                        <div style={{
+                          marginTop: '0.65rem',
+                          textAlign: 'center',
+                          fontSize: '0.76rem',
+                          fontWeight: 600,
+                          color: '#64748b'
+                        }}>
+                          📅 Cotización válida por 30 días (vigencia hasta el {fechaVigenciaTexto})
                         </div>
                       </div>
                     ) : (
