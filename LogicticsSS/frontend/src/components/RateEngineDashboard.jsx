@@ -796,6 +796,289 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     }
   };
 
+  // Genera una imagen PNG comercial (2x) estilo flyer para Contenedores / Pallets (WhatsApp)
+  const handleCopyContainerCommercialImage = async (quote) => {
+    if (!quote || quote.precio_total_usd == null) return;
+    setCopyImageStatus('copying');
+    try {
+      const W = 760;
+      const PAD = 34;
+      const FONT = 'Segoe UI, Inter, system-ui, -apple-system, sans-serif';
+      const fmt = (n) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const precioTotal = Number(quote.precio_total_usd);
+      const esSV = !quote.destinoPais || String(quote.destinoPais).toLowerCase().includes('salvador');
+      const tipoCont = quote.tipo || 'Contenedor';
+      const esPallet = String(tipoCont).toLowerCase().includes('pallet');
+      const conVehiculo = Boolean(quote.conVehiculo);
+      const vehiculosTexto = (conVehiculo && Array.isArray(vehicles) && vehicles.length > 0)
+        ? vehicles
+            .map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ') || v.tipoBase || 'Vehículo')
+            .join(', ')
+        : '';
+      const yardaTxt = quote.yarda && quote.ubicacion && !String(quote.ubicacion).toLowerCase().includes(String(quote.yarda).toLowerCase())
+        ? `${quote.yarda} (${quote.ubicacion})`
+        : (quote.ubicacion || quote.yarda || 'USA');
+      const destSvTxt = esSV && svDistrito
+        ? `${svDistrito}, ${svDepartamento} (El Salvador)`
+        : (quote.destinoPais || 'El Salvador');
+      const fechaVigencia = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-SV', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+
+      const beneficios = esSV
+        ? [
+            { icon: '🚢', titulo: 'Incluye flete marítimo y contenedor', desc: `Desde la yarda en USA (${quote.ubicacion}) hasta El Salvador.` },
+            { icon: '🚚', titulo: 'Entrega en tu destino en El Salvador', desc: svDistrito ? `Incluye flete desde Aduana San Bartolo hasta ${svDistrito}, ${svDepartamento}.` : 'Coordinamos todo el proceso logístico.' },
+            { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
+            { icon: '📄', titulo: 'Trámites completos en aduana', desc: 'Gestión, póliza, declaración, conteo y descarga.' },
+            conVehiculo
+              ? { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
+              : { icon: '🏠', titulo: 'Menaje de casa sin impuestos', desc: 'Envía tus cosas del hogar bajo la Ley de Hermanos Lejanos.' }
+          ]
+        : [
+            { icon: '🚢', titulo: 'Incluye flete marítimo y contenedor', desc: `Desde la yarda en USA (${quote.ubicacion}) hasta ${quote.destinoPais}.` },
+            { icon: '📋', titulo: 'Gestión y coordinación logística', desc: 'Acompañamiento completo hasta puerto de destino.' },
+            { icon: '💵', titulo: 'Tarifa transparente', desc: 'Flete marítimo, cargo de BL y nuestros servicios incluidos.', highlight: true },
+            { icon: '📦', titulo: esPallet ? 'Envío consolidado por pallet' : 'Contenedor exclusivo', desc: `${tipoCont} directo desde USA hacia ${quote.destinoPais}.` }
+          ];
+
+      const infoY = esSV ? 298 : 254;
+      const infoH = 54;
+      const byStart = infoY + infoH + 16;
+      const boxY = byStart + beneficios.length * 70 + 8;
+      const boxH = 88;
+      const H = boxY + boxH + 48;
+
+      let logoImg = null;
+      try {
+        logoImg = await new Promise((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = '/logo-sansalvador-logistics.jpg';
+        });
+      } catch {
+        logoImg = null;
+      }
+
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = W * scale;
+      canvas.height = H * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      const roundRect = (x, y, w, h, r) => {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      };
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      // 1) Cabecera
+      if (logoImg) {
+        const drawH = 68;
+        const drawW = Math.min(310, drawH * (logoImg.width / logoImg.height));
+        ctx.save();
+        roundRect(PAD, 24, drawW, drawH, 8);
+        ctx.clip();
+        ctx.drawImage(logoImg, PAD, 24, drawW, drawH);
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(395, 24);
+      ctx.lineTo(395, 92);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `800 28px ${FONT}`;
+      ctx.fillText(esPallet ? 'Envía tu Carga' : 'Envía tu Contenedor', 416, 54);
+      ctx.fillText(conVehiculo ? '+ Vehículo desde USA' : 'desde USA', 416, 86);
+
+      // 2) Precio gigante + trazo rojo curvo
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `900 84px ${FONT}`;
+      ctx.fillText(fmt(precioTotal), W / 2, 184);
+
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 80, 200);
+      ctx.quadraticCurveTo(W / 2 + 30, 186, W / 2 + 130, 198);
+      ctx.stroke();
+
+      // 3) Subtítulo + pill verde
+      ctx.fillStyle = '#1e293b';
+      ctx.font = `600 19px ${FONT}`;
+      ctx.fillText(
+        esSV
+          ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
+          : `Envío de ${tipoCont} hacia ${quote.destinoPais}`,
+        W / 2,
+        232
+      );
+
+      if (esSV) {
+        const pillW = 340;
+        const pillH = 38;
+        const pillX = (W - pillW) / 2;
+        const pillY = 248;
+        ctx.fillStyle = '#dcfce7';
+        roundRect(pillX, pillY, pillW, pillH, 19);
+        ctx.fill();
+
+        ctx.fillStyle = '#16a34a';
+        ctx.beginPath();
+        ctx.arc(pillX + 26, pillY + 19, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(pillX + 20, pillY + 19);
+        ctx.lineTo(pillX + 24.5, pillY + 23.5);
+        ctx.lineTo(pillX + 32, pillY + 14.5);
+        ctx.stroke();
+
+        ctx.fillStyle = '#14532d';
+        ctx.font = `800 20px ${FONT}`;
+        ctx.textAlign = 'left';
+        ctx.fillText('Exoneración de impuestos', pillX + 48, pillY + 26);
+      }
+
+      // 3.5) Banda informativa: Contenedor (+ Vehículo) y Ruta
+      ctx.fillStyle = '#f8fafc';
+      roundRect(PAD, infoY, W - PAD * 2, infoH, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      roundRect(PAD, infoY, W - PAD * 2, infoH, 12);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `800 16px ${FONT}`;
+      const tituloCarga = vehiculosTexto ? `📦 ${tipoCont}  +  🚗 ${vehiculosTexto}` : `📦 ${tipoCont}`;
+      ctx.fillText(tituloCarga, W / 2, infoY + 22, W - PAD * 2 - 24);
+      ctx.fillStyle = '#334155';
+      ctx.font = `600 14.5px ${FONT}`;
+      ctx.fillText(`📍 Saliendo desde yarda: ${yardaTxt}  →  ${destSvTxt}`, W / 2, infoY + 43, W - PAD * 2 - 24);
+
+      // 4) Lista de beneficios
+      let by = byStart;
+      ctx.textAlign = 'left';
+      for (let i = 0; i < beneficios.length; i++) {
+        const b = beneficios[i];
+        ctx.font = `36px ${FONT}`;
+        ctx.fillText(b.icon, 92, by + 34);
+
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(165, by + 2);
+        ctx.lineTo(165, by + 48);
+        ctx.stroke();
+
+        if (b.highlight) {
+          ctx.fillStyle = '#dbeafe';
+          roundRect(184, by - 2, 232, 30, 12);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#0a1931';
+        ctx.font = `800 21px ${FONT}`;
+        ctx.fillText(b.titulo, 194, by + 21);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = `500 15.5px ${FONT}`;
+        ctx.fillText(b.desc, 194, by + 44, W - 220);
+
+        if (i < beneficios.length - 1) {
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(PAD, by + 58);
+          ctx.lineTo(W - PAD, by + 58);
+          ctx.stroke();
+        }
+        by += 70;
+      }
+
+      // 5) Caja inferior: Opciones adicionales
+      ctx.fillStyle = '#f1f5f9';
+      roundRect(PAD, boxY, W - PAD * 2, boxH, 18);
+      ctx.fill();
+
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `800 17px ${FONT}`;
+      ctx.fillText('Opciones adicionales', PAD + 26, boxY + 40);
+      ctx.fillStyle = '#475569';
+      ctx.font = `500 14.5px ${FONT}`;
+      ctx.fillText('(según su necesidad)', PAD + 26, boxY + 62);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(310, boxY + 18);
+      ctx.lineTo(310, boxY + boxH - 18);
+      ctx.stroke();
+
+      ctx.font = `26px ${FONT}`;
+      ctx.fillText('🚚', 336, boxY + 52);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 15px ${FONT}`;
+      ctx.fillText('Recolección / carga a domicilio en USA', 378, boxY + 38);
+      ctx.fillStyle = '#2563eb';
+      ctx.font = `900 20px ${FONT}`;
+      ctx.fillText('Por cotizar', 378, boxY + 66);
+
+      // 6) Pie de vigencia de 30 días
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#64748b';
+      ctx.font = `600 14px ${FONT}`;
+      ctx.fillText(`📅 Cotización válida por 30 días (vigencia hasta el ${fechaVigencia})`, W / 2, boxY + boxH + 28);
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('No se pudo generar la imagen comercial del contenedor');
+
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+          setCopyImageStatus('copied');
+          setTimeout(() => setCopyImageStatus('idle'), 3000);
+          return;
+        } catch (clipErr) {
+          console.warn('Clipboard write falló, descargando imagen:', clipErr);
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cotizacion-comercial-contenedor-${(quote.yarda || 'envio').toLowerCase().replace(/\s+/g, '-')}.png`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setCopyImageStatus('downloaded');
+      setTimeout(() => setCopyImageStatus('idle'), 3000);
+    } catch (err) {
+      console.error('Error copiando imagen comercial de contenedor:', err);
+      setCopyImageStatus('idle');
+    }
+  };
+
+
   useEffect(() => {
     if (!selectedYardQuote) return;
     const onKey = (e) => { if (e.key === 'Escape') setSelectedYardQuote(null); };
@@ -4375,7 +4658,10 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
               <div
                 key={y.id}
                 onClick={() => {
-                  if (y.desglose) setSelectedYardQuote(y);
+                  if (y.desglose) {
+                    setQuotePopupTab('resumen');
+                    setSelectedYardQuote(y);
+                  }
                 }}
                 style={{
                   padding: '0.75rem 0.9rem',
@@ -4912,74 +5198,314 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                     )}
                   </>
                 );
-              })() : (
+              })() : (() => {
+                const fmtUsd = (n) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                const esSVDest = !selectedYardQuote.destinoPais || String(selectedYardQuote.destinoPais).toLowerCase().includes('salvador');
+                const tipoCont = selectedYardQuote.tipo || 'Contenedor';
+                const esPallet = String(tipoCont).toLowerCase().includes('pallet');
+                const conVehiculo = Boolean(selectedYardQuote.conVehiculo);
+                const vehiculosContTexto = (conVehiculo && Array.isArray(vehicles) && vehicles.length > 0)
+                  ? vehicles
+                      .map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ') || v.tipoBase || 'Vehículo')
+                      .join(', ')
+                  : '';
+                const yardaContTxt = selectedYardQuote.yarda && selectedYardQuote.ubicacion && !String(selectedYardQuote.ubicacion).toLowerCase().includes(String(selectedYardQuote.yarda).toLowerCase())
+                  ? `${selectedYardQuote.yarda} (${selectedYardQuote.ubicacion})`
+                  : (selectedYardQuote.ubicacion || selectedYardQuote.yarda || 'USA');
+                const destinoContTxt = esSVDest && svDistrito
+                  ? `${svDistrito}, ${svDepartamento} (El Salvador)`
+                  : (selectedYardQuote.destinoPais || 'El Salvador');
+                const fechaVigenciaCont = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-SV', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric'
+                });
+                const beneficiosCont = esSVDest
+                  ? [
+                      { icon: '🚢', titulo: 'Incluye flete marítimo y contenedor', desc: `Desde la yarda en USA (${selectedYardQuote.ubicacion}) hasta El Salvador.` },
+                      { icon: '🚚', titulo: 'Entrega en tu destino en El Salvador', desc: svDistrito ? `Incluye flete desde Aduana San Bartolo hasta ${svDistrito}, ${svDepartamento}.` : 'Coordinamos todo el proceso logístico.' },
+                      { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
+                      { icon: '📄', titulo: 'Trámites completos en aduana', desc: 'Gestión, póliza, declaración, conteo y descarga.' },
+                      conVehiculo
+                        ? { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
+                        : { icon: '🏠', titulo: 'Menaje de casa sin impuestos', desc: 'Envía tus cosas del hogar bajo la Ley de Hermanos Lejanos.' }
+                    ]
+                  : [
+                      { icon: '🚢', titulo: 'Incluye flete marítimo y contenedor', desc: `Desde la yarda en USA (${selectedYardQuote.ubicacion}) hasta ${selectedYardQuote.destinoPais}.` },
+                      { icon: '📋', titulo: 'Gestión y coordinación logística', desc: 'Acompañamiento completo hasta puerto de destino.' },
+                      { icon: '💵', titulo: 'Tarifa transparente', desc: 'Flete marítimo, cargo de BL y nuestros servicios incluidos.', highlight: true },
+                      { icon: '📦', titulo: esPallet ? 'Envío consolidado por pallet' : 'Contenedor exclusivo', desc: `${tipoCont} directo desde USA hacia ${selectedYardQuote.destinoPais}.` }
+                    ];
+                return (
                 <>
-                  {/* TOTAL ESTIMADO ARRIBA (vista estándar Contenedores) */}
+                  {/* 2 TABS: Cotización Comercial vs Detalle / Desglose */}
                   <div style={{
-                    marginBottom: '0.9rem',
-                    padding: '0.75rem 0.95rem',
-                    background: 'rgba(22, 163, 74, 0.08)',
-                    border: '1.5px solid rgba(22, 163, 74, 0.35)',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '0.45rem',
+                    marginBottom: '0.85rem',
+                    background: 'var(--bg-color)',
+                    padding: '4px',
                     borderRadius: '10px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
+                    border: '1px solid var(--border-color)'
                   }}>
-                    <div>
-                      <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>TOTAL ESTIMADO</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Todos los cargos incluidos (USD)</div>
-                    </div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#16a34a' }}>
-                      ${Number(selectedYardQuote.precio_total_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                    {selectedYardQuote.desglose.map((sec, sIdx) => {
-                      const sub = sec.rubros.reduce((acc, r) => acc + r.monto, 0);
+                    {[
+                      { key: 'resumen', label: '✨ Cotización Comercial' },
+                      { key: 'detalle', label: '📋 Detalle / Desglose' }
+                    ].map((t) => {
+                      const isActive = quotePopupTab === t.key;
                       return (
-                        <div
-                          key={sIdx}
+                        <button
+                          key={t.key}
+                          type="button"
+                          onClick={() => setQuotePopupTab(t.key)}
                           style={{
-                            background: 'var(--bg-color)',
-                            border: '1px solid var(--border-color)',
-                            borderRadius: '8px',
-                            padding: '0.7rem 0.85rem'
+                            padding: '0.5rem 0.6rem',
+                            borderRadius: '7px',
+                            border: 'none',
+                            background: isActive ? 'var(--accent-color)' : 'transparent',
+                            color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                            fontWeight: 800,
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
                           }}
                         >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', borderBottom: '1px dashed var(--border-color)', paddingBottom: '0.35rem' }}>
-                            <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-color)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
-                              {sec.titulo}
-                            </span>
-                            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                              ${sub.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                            {sec.rubros.map((r, rIdx) => (
-                              <div key={rIdx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', fontSize: '0.86rem' }}>
-                                <div style={{ color: 'var(--text-primary)' }}>
-                                  <div>{r.concepto}</div>
-                                  {r.nota && (
-                                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: '1px' }}>
-                                      * {r.nota}
-                                    </div>
-                                  )}
-                                </div>
-                                <span style={{ fontWeight: 400, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                                  ${r.monto.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                          {t.label}
+                        </button>
                       );
                     })}
                   </div>
-                </>
-              )}
 
-              {!(selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga && quotePopupTab === 'resumen') && (
+                  {quotePopupTab === 'resumen' ? (
+                    <div style={{
+                      background: '#ffffff',
+                      color: '#0a1931',
+                      borderRadius: '14px',
+                      border: '1px solid #e2e8f0',
+                      padding: '1.15rem 1.1rem',
+                      boxShadow: '0 4px 16px rgba(15, 23, 42, 0.06)'
+                    }}>
+                      {/* Encabezado Logo + Título */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.85rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+                        <img
+                          src="/logo-sansalvador-logistics.jpg"
+                          alt="San Salvador Logistics"
+                          style={{ height: '48px', width: 'auto', borderRadius: '6px', objectFit: 'contain' }}
+                        />
+                        <div style={{ width: '1.5px', height: '42px', background: '#94a3b8' }} />
+                        <div style={{ fontSize: '1.15rem', fontWeight: 900, lineHeight: 1.12, color: '#0a1931' }}>
+                          {esPallet ? 'Envía tu Carga' : 'Envía tu Contenedor'}<br />{conVehiculo ? '+ Vehículo desde USA' : 'desde USA'}
+                        </div>
+                      </div>
+
+                      {/* Total gigante */}
+                      <div style={{ textAlign: 'center', margin: '0.35rem 0 0.5rem 0' }}>
+                        <div style={{ fontSize: '2.85rem', fontWeight: 900, color: '#0a1931', lineHeight: 1.02, letterSpacing: '-0.5px' }}>
+                          {fmtUsd(selectedYardQuote.precio_total_usd)}
+                        </div>
+                        <div style={{
+                          width: '150px',
+                          height: '5px',
+                          margin: '4px auto 8px auto',
+                          borderRadius: '999px',
+                          background: 'linear-gradient(90deg, #ef4444 0%, #dc2626 100%)'
+                        }} />
+                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#1e293b' }}>
+                          {esSVDest
+                            ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
+                            : `Envío de ${tipoCont} hacia ${selectedYardQuote.destinoPais}`}
+                        </div>
+                        {esSVDest && (
+                          <div style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            marginTop: '0.45rem',
+                            padding: '0.28rem 0.9rem',
+                            borderRadius: '999px',
+                            background: '#dcfce7',
+                            color: '#14532d',
+                            fontWeight: 800,
+                            fontSize: '0.92rem'
+                          }}>
+                            <span style={{
+                              width: '18px',
+                              height: '18px',
+                              borderRadius: '50%',
+                              background: '#16a34a',
+                              color: '#ffffff',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: '0.72rem',
+                              fontWeight: 900
+                            }}>✓</span>
+                            Exoneración de impuestos
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Contenedor (+ Vehículo) y Ruta */}
+                      <div style={{
+                        marginTop: '0.65rem',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '10px',
+                        padding: '0.55rem 0.75rem',
+                        textAlign: 'center',
+                        lineHeight: 1.35
+                      }}>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0a1931' }}>
+                          📦 {tipoCont}{vehiculosContTexto ? ` + 🚗 ${vehiculosContTexto}` : ''}
+                        </div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
+                          📍 Saliendo desde yarda: {yardaContTxt} → {destinoContTxt}
+                        </div>
+                      </div>
+
+                      {/* Lista de beneficios */}
+                      <div style={{ display: 'flex', flexDirection: 'column', marginTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                        {beneficiosCont.map((b, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.75rem',
+                              padding: '0.52rem 0.3rem',
+                              borderBottom: idx < beneficiosCont.length - 1 ? '1px solid #f1f5f9' : 'none'
+                            }}
+                          >
+                            <span style={{ fontSize: '1.55rem', width: '36px', textAlign: 'center', flexShrink: 0 }}>{b.icon}</span>
+                            <div style={{ width: '1px', height: '30px', background: '#cbd5e1', flexShrink: 0 }} />
+                            <div style={{ lineHeight: 1.25 }}>
+                              <div style={{
+                                display: 'inline-block',
+                                fontSize: '0.95rem',
+                                fontWeight: 800,
+                                color: '#0a1931',
+                                ...(b.highlight ? { background: '#dbeafe', padding: '1px 8px', borderRadius: '8px' } : {})
+                              }}>
+                                {b.titulo}
+                              </div>
+                              <div style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 500, marginTop: '1px' }}>
+                                {b.desc}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Opciones adicionales */}
+                      <div style={{
+                        marginTop: '0.75rem',
+                        background: '#f1f5f9',
+                        borderRadius: '12px',
+                        padding: '0.75rem 0.85rem',
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1.5fr',
+                        alignItems: 'center',
+                        gap: '0.75rem'
+                      }}>
+                        <div style={{ borderRight: '1px solid #cbd5e1', paddingRight: '0.5rem' }}>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0a1931', lineHeight: 1.2 }}>
+                            Opciones adicionales
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: '#475569' }}>(según su necesidad)</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                            🚚 Recolección / carga a domicilio en USA
+                          </div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#2563eb', marginTop: '3px' }}>
+                            Por cotizar
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Vigencia 30 días */}
+                      <div style={{
+                        marginTop: '0.65rem',
+                        textAlign: 'center',
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        color: '#64748b'
+                      }}>
+                        📅 Cotización válida por 30 días (vigencia hasta el {fechaVigenciaCont})
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {/* TOTAL ESTIMADO ARRIBA (vista Detalle / Desglose Contenedores) */}
+                      <div style={{
+                        marginBottom: '0.9rem',
+                        padding: '0.75rem 0.95rem',
+                        background: 'rgba(22, 163, 74, 0.08)',
+                        border: '1.5px solid rgba(22, 163, 74, 0.35)',
+                        borderRadius: '10px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}>
+                        <div>
+                          <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>TOTAL ESTIMADO</div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Todos los cargos incluidos (USD)</div>
+                        </div>
+                        <div style={{ fontSize: '1.5rem', fontWeight: 900, color: '#16a34a' }}>
+                          {fmtUsd(selectedYardQuote.precio_total_usd)}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                        {selectedYardQuote.desglose.map((sec, sIdx) => {
+                          const sub = sec.rubros.reduce((acc, r) => acc + r.monto, 0);
+                          return (
+                            <div
+                              key={sIdx}
+                              style={{
+                                background: 'var(--bg-color)',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: '8px',
+                                padding: '0.7rem 0.85rem'
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', borderBottom: '1px dashed var(--border-color)', paddingBottom: '0.35rem' }}>
+                                <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--accent-color)', textTransform: 'uppercase', letterSpacing: '0.3px' }}>
+                                  {sec.titulo}
+                                </span>
+                                <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                                  {fmtUsd(sub)}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                {sec.rubros.map((r, rIdx) => (
+                                  <div key={rIdx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', fontSize: '0.86rem' }}>
+                                    <div style={{ color: 'var(--text-primary)' }}>
+                                      <div>{r.concepto}</div>
+                                      {r.nota && (
+                                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontStyle: 'italic', marginTop: '1px' }}>
+                                          * {r.nota}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <span style={{ fontWeight: 400, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                                      {fmtUsd(r.monto)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </>
+                );
+              })()}
+
+              {quotePopupTab !== 'resumen' && (
                 <div style={{
                   marginTop: '0.85rem',
                   padding: '0.55rem 0.75rem',
@@ -5010,8 +5536,12 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                       ...selectedYardQuote,
                       grua_usd: !isNaN(liveGrua) && liveGrua > 0 ? Number(liveGrua.toFixed(2)) : Number(selectedYardQuote.grua_usd || 0)
                     };
-                    if (selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga && quotePopupTab === 'resumen') {
-                      handleCopyCommercialImage(quotePayload);
+                    if (quotePopupTab === 'resumen') {
+                      if (selectedYardQuote.esSoloVehiculos && selectedYardQuote.sinCarga && selectedYardQuote.conCarga) {
+                        handleCopyCommercialImage(quotePayload);
+                      } else {
+                        handleCopyContainerCommercialImage(quotePayload);
+                      }
                     } else {
                       handleCopyQuoteImage(quotePayload);
                     }
@@ -5044,7 +5574,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                   ) : copyImageStatus === 'copying' ? (
                     <><Loader2 size={17} className="spin-animation" /> Generando imagen...</>
                   ) : (
-                    <><Copy size={17} /> {selectedYardQuote.esSoloVehiculos && quotePopupTab === 'resumen' ? 'Copiar imagen comercial para WhatsApp' : 'Copiar imagen del detalle para WhatsApp'}</>
+                    <><Copy size={17} /> {quotePopupTab === 'resumen' ? 'Copiar imagen comercial para WhatsApp' : 'Copiar imagen del detalle para WhatsApp'}</>
                   )}
                 </button>
               </div>
