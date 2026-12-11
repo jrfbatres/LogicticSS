@@ -1444,7 +1444,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   };
 
   // Clasificar un vehículo según la tabla de tarifas de Port to Port (largo/alto en pies)
-  const clasificarVehiculoTarifa = (v) => {
+  const clasificarVehiculoTarifa = (v, paisCod = 'SV') => {
     const tipo = (v?.tipoBase || 'Vehículo').toLowerCase();
     const largoM = (parseFloat(v?.largo) || 4.6) + (v?.defensa ? 0.30 : 0);
     const altoM = parseFloat(v?.alto) || 1.55;
@@ -1454,7 +1454,15 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     if (tipo === 'moto') {
       return largoFt > 7 ? 'moto_piso_7_up' : 'moto_piso_7';
     }
-    if (tipo === 'atv' || tipo === 'jetski') {
+    if (tipo === 'atv') {
+      if (paisCod === 'GT') {
+        if (largoFt <= 7) return 'cuatrimoto_7';
+        if (largoFt <= 10) return 'cuatrimoto_7_10';
+        return 'cuatrimoto_10_up';
+      }
+      return 'moto_piso_7_up';
+    }
+    if (tipo === 'jetski') {
       return 'moto_piso_7_up';
     }
     if (largoFt <= 15 && altoFt <= 5.0) return 'pequenos';
@@ -1486,7 +1494,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
     for (let idx = 0; idx < vehiculosLista.length; idx++) {
       const v = vehiculosLista[idx];
-      const catCodigo = clasificarVehiculoTarifa(v);
+      const catCodigo = clasificarVehiculoTarifa(v, paisCod);
       const tarifa = tarifasPais[catCodigo];
       if (!tarifa || tarifa.habilitado === false || tarifa.precio_usd === null || tarifa.precio_usd === undefined) {
         return null;
