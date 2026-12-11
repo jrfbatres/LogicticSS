@@ -530,9 +530,12 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       const yardaTxt = quote.yarda && quote.ubicacion && !String(quote.ubicacion).toLowerCase().includes(String(quote.yarda).toLowerCase())
         ? `${quote.yarda} (${quote.ubicacion})`
         : (quote.ubicacion || quote.yarda || 'USA');
+      const destinoPlacasTxt = esSV
+        ? 'El Salvador entregando placas'
+        : (quote.destinoPais || 'El Salvador');
       const rutaSalidaTexto = gruaUsd > 0 && origenClienteTxt
-        ? `Desde: ${origenClienteTxt}  →  ${quote.destinoPais || 'El Salvador'}`
-        : `Saliendo desde yarda: ${yardaTxt}  →  ${quote.destinoPais || 'El Salvador'}`;
+        ? `Desde ${origenClienteTxt} hasta ${destinoPlacasTxt}`
+        : `Desde yarda ${yardaTxt} hasta ${destinoPlacasTxt}`;
       const fechaVigencia = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-SV', {
         day: '2-digit',
         month: '2-digit',
@@ -595,19 +598,60 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.fillText('Importa tu Vehículo', 416, 54);
       ctx.fillText('desde USA', 416, 86);
 
-      // 2) Precio gigante (total frío sin grúa ni menaje) + trazo rojo curvo
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#0a1931';
-      ctx.font = `900 84px ${FONT}`;
-      ctx.fillText(fmt(precioFrio), W / 2, 184);
+      // 2) Dos precios grandes lado a lado: SIN MENAJE y CON MENAJE
+      const precioConMenaje = Number(quote.conCarga.total);
+      const cardGap = 16;
+      const cardW = (W - PAD * 2 - cardGap) / 2;
+      const cardY = 108;
+      const cardH = 98;
+      const leftX = PAD;
+      const rightX = PAD + cardW + cardGap;
 
-      // Trazo rojo curvo debajo del precio
+      // Tarjeta izquierda: SIN MENAJE
+      ctx.fillStyle = '#f8fafc';
+      roundRect(leftX, cardY, cardW, cardH, 14);
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      roundRect(leftX, cardY, cardW, cardH, 14);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#475569';
+      ctx.font = `800 13px ${FONT}`;
+      ctx.fillText('SIN MENAJE (SOLO VEHÍCULO)', leftX + cardW / 2, cardY + 23);
+      ctx.fillStyle = '#0a1931';
+      ctx.font = `900 44px ${FONT}`;
+      ctx.fillText(fmt(precioFrio), leftX + cardW / 2, cardY + 72);
       ctx.strokeStyle = '#dc2626';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(W / 2 - 80, 200);
-      ctx.quadraticCurveTo(W / 2 + 30, 186, W / 2 + 130, 198);
+      ctx.moveTo(leftX + cardW / 2 - 70, cardY + 84);
+      ctx.lineTo(leftX + cardW / 2 + 70, cardY + 84);
+      ctx.stroke();
+
+      // Tarjeta derecha: CON MENAJE
+      ctx.fillStyle = '#f0fdf4';
+      roundRect(rightX, cardY, cardW, cardH, 14);
+      ctx.fill();
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 1.5;
+      roundRect(rightX, cardY, cardW, cardH, 14);
+      ctx.stroke();
+
+      ctx.fillStyle = '#15803d';
+      ctx.font = `800 13px ${FONT}`;
+      ctx.fillText('CON MENAJE (CARGA ADENTRO)', rightX + cardW / 2, cardY + 23);
+      ctx.fillStyle = '#15803d';
+      ctx.font = `900 44px ${FONT}`;
+      ctx.fillText(fmt(precioConMenaje), rightX + cardW / 2, cardY + 72);
+      ctx.strokeStyle = '#16a34a';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(rightX + cardW / 2 - 70, cardY + 84);
+      ctx.lineTo(rightX + cardW / 2 + 70, cardY + 84);
       ctx.stroke();
 
       // 3) Subtítulo + pill verde Exoneración de impuestos
@@ -671,7 +715,13 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       // 4) 5 filas de beneficios
       const beneficios = [
         { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta ${quote.destinoPais || 'El Salvador'}.` },
-        { icon: '🚚', titulo: `Desde tu puerta en USA hasta ${quote.destinoPais || 'El Salvador'}`, desc: 'Coordinamos todo el proceso logístico.' },
+        {
+          icon: '🚚',
+          titulo: gruaUsd > 0
+            ? `Desde tu puerta en USA hasta ${quote.destinoPais || 'El Salvador'}`
+            : `Desde yarda (${quote.ubicacion}) hasta ${quote.destinoPais || 'El Salvador'}`,
+          desc: 'Coordinamos todo el proceso logístico.'
+        },
         { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
         { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
         { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
@@ -725,42 +775,28 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       // Col 1: Opciones adicionales
       ctx.fillStyle = '#0a1931';
       ctx.font = `800 17px ${FONT}`;
-      ctx.fillText('Opciones adicionales', PAD + 22, boxY + 46);
+      ctx.fillText('Opciones adicionales', PAD + 26, boxY + 46);
       ctx.fillStyle = '#475569';
       ctx.font = `500 14.5px ${FONT}`;
-      ctx.fillText('(según su necesidad)', PAD + 22, boxY + 68);
+      ctx.fillText('(según su necesidad)', PAD + 26, boxY + 68);
 
-      // Divisores verticales
+      // Divisor vertical
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(252, boxY + 20);
-      ctx.lineTo(252, boxY + boxH - 20);
-      ctx.moveTo(492, boxY + 20);
-      ctx.lineTo(492, boxY + boxH - 20);
+      ctx.moveTo(310, boxY + 20);
+      ctx.lineTo(310, boxY + boxH - 20);
       ctx.stroke();
 
-      // Col 2: Menaje dentro del vehículo
-      ctx.font = `24px ${FONT}`;
-      ctx.fillText('📦', 268, boxY + 44);
+      // Col 2: Recolección a domicilio en USA
+      ctx.font = `26px ${FONT}`;
+      ctx.fillText('🛻', 338, boxY + 58);
       ctx.fillStyle = '#0f172a';
-      ctx.font = `700 14.5px ${FONT}`;
-      ctx.fillText('Menaje dentro', 302, boxY + 34);
-      ctx.fillText('del vehículo (carga)', 302, boxY + 52);
+      ctx.font = `700 15.5px ${FONT}`;
+      ctx.fillText('Recolección a domicilio en USA', 380, boxY + 42);
       ctx.fillStyle = '#2563eb';
       ctx.font = `900 22px ${FONT}`;
-      ctx.fillText(`+ ${fmt(menajeExtra)}`, 302, boxY + 82);
-
-      // Col 3: Recolección a domicilio en USA
-      ctx.font = `24px ${FONT}`;
-      ctx.fillText('🛻', 506, boxY + 44);
-      ctx.fillStyle = '#0f172a';
-      ctx.font = `700 14.5px ${FONT}`;
-      ctx.fillText('Recolección a', 540, boxY + 34);
-      ctx.fillText('domicilio en USA', 540, boxY + 52);
-      ctx.fillStyle = '#2563eb';
-      ctx.font = `900 20px ${FONT}`;
-      ctx.fillText(gruaUsd > 0 ? `Desde + ${fmt(gruaUsd)}` : 'Por cotizar', 540, boxY + 82);
+      ctx.fillText(gruaUsd > 0 ? `Desde + ${fmt(gruaUsd)}` : 'Por cotizar', 380, boxY + 74);
 
       // 6) Pie de vigencia de 30 días
       ctx.textAlign = 'center';
@@ -1221,7 +1257,9 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     if (!yarda || !tipoActivo) return null;
     const cfg = cfgOverride || cargosConfig;
     const destCod = containerDestCode || 'SV';
-    const bl = Number(yarda.cargo_bl_usd ?? 25);
+    const bl = tipoActivo === 'pallet'
+      ? Number(yarda.cargo_bl_usd ?? 25)
+      : Number(cfg.cargo_bl_contenedor ?? 40);
 
     let flete = null;
     let fleteNota = null;
@@ -4469,8 +4507,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                 </div>
               </div>
 
-              {/* Dibujo del contenedor con el espacio y vehículo seleccionado */}
-              {renderCalculation()}
+              {/* Dibujo del contenedor con el espacio y vehículo seleccionado (solo en Contenedores, no en Vehículos Paso 3) */}
+              {!isVehicleMode && renderCalculation()}
 
               {isSearchingRates && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', padding: '0.6rem', fontSize: '0.85rem', color: 'var(--accent-color)', fontWeight: 600 }}>
@@ -4816,9 +4854,12 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                     const yardaResumenTxt = selectedYardQuote.yarda && selectedYardQuote.ubicacion && !String(selectedYardQuote.ubicacion).toLowerCase().includes(String(selectedYardQuote.yarda).toLowerCase())
                       ? `${selectedYardQuote.yarda} (${selectedYardQuote.ubicacion})`
                       : (selectedYardQuote.ubicacion || selectedYardQuote.yarda || 'USA');
+                    const destinoPlacasResumenTxt = esSVDest
+                      ? 'El Salvador entregando placas'
+                      : (selectedYardQuote.destinoPais || 'El Salvador');
                     const rutaSalidaResumenTexto = gruaUsd > 0 && origenDireccion && origenDireccion !== 'tu dirección'
-                      ? `Desde: ${origenDireccion} → ${selectedYardQuote.destinoPais || 'El Salvador'}`
-                      : `Saliendo desde yarda: ${yardaResumenTxt} → ${selectedYardQuote.destinoPais || 'El Salvador'}`;
+                      ? `Desde ${origenDireccion} hasta ${destinoPlacasResumenTxt}`
+                      : `Desde yarda ${yardaResumenTxt} hasta ${destinoPlacasResumenTxt}`;
                     const fechaVigenciaTexto = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('es-SV', {
                       day: '2-digit',
                       month: '2-digit',
@@ -4887,18 +4928,58 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           </div>
                         </div>
 
-                        {/* Total frío gigante sin grúa ni menaje */}
+                        {/* Dos totales claros arriba: SIN MENAJE y CON MENAJE */}
                         <div style={{ textAlign: 'center', margin: '0.35rem 0 0.5rem 0' }}>
-                          <div style={{ fontSize: '2.85rem', fontWeight: 900, color: '#0a1931', lineHeight: 1.02, letterSpacing: '-0.5px' }}>
-                            {fmtUsd(precioFrio)}
-                          </div>
                           <div style={{
-                            width: '150px',
-                            height: '5px',
-                            margin: '4px auto 8px auto',
-                            borderRadius: '999px',
-                            background: 'linear-gradient(90deg, #ef4444 0%, #dc2626 100%)'
-                          }} />
+                            display: 'grid',
+                            gridTemplateColumns: '1fr 1fr',
+                            gap: '0.6rem',
+                            marginBottom: '0.6rem'
+                          }}>
+                            <div style={{
+                              background: '#f8fafc',
+                              border: '1.5px solid #cbd5e1',
+                              borderRadius: '12px',
+                              padding: '0.65rem 0.5rem'
+                            }}>
+                              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#475569', letterSpacing: '0.3px', textTransform: 'uppercase' }}>
+                                Sin menaje
+                              </div>
+                              <div style={{ fontSize: '1.85rem', fontWeight: 900, color: '#0a1931', lineHeight: 1.1, letterSpacing: '-0.5px', marginTop: '2px' }}>
+                                {fmtUsd(precioFrio)}
+                              </div>
+                              <div style={{
+                                width: '80px',
+                                height: '4px',
+                                margin: '4px auto 4px auto',
+                                borderRadius: '999px',
+                                background: 'linear-gradient(90deg, #ef4444 0%, #dc2626 100%)'
+                              }} />
+                              <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>Solo vehículo</div>
+                            </div>
+
+                            <div style={{
+                              background: '#f0fdf4',
+                              border: '1.5px solid #86efac',
+                              borderRadius: '12px',
+                              padding: '0.65rem 0.5rem'
+                            }}>
+                              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#15803d', letterSpacing: '0.3px', textTransform: 'uppercase' }}>
+                                Con menaje
+                              </div>
+                              <div style={{ fontSize: '1.85rem', fontWeight: 900, color: '#15803d', lineHeight: 1.1, letterSpacing: '-0.5px', marginTop: '2px' }}>
+                                {fmtUsd(Number(selectedYardQuote.conCarga.total))}
+                              </div>
+                              <div style={{
+                                width: '80px',
+                                height: '4px',
+                                margin: '4px auto 4px auto',
+                                borderRadius: '999px',
+                                background: 'linear-gradient(90deg, #22c55e 0%, #16a34a 100%)'
+                              }} />
+                              <div style={{ fontSize: '0.7rem', color: '#166534', fontWeight: 600 }}>Vehículo + carga adentro</div>
+                            </div>
+                          </div>
                           <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#1e293b' }}>
                             {esSVDest
                               ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
@@ -4956,7 +5037,13 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                         <div style={{ display: 'flex', flexDirection: 'column', marginTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
                           {[
                             { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) hasta ${selectedYardQuote.destinoPais || 'El Salvador'}.` },
-                            { icon: '🚚', titulo: `Desde tu puerta en USA hasta ${selectedYardQuote.destinoPais || 'El Salvador'}`, desc: 'Coordinamos todo el proceso logístico.' },
+                            {
+                              icon: '🚚',
+                              titulo: gruaUsd > 0
+                                ? `Desde tu puerta en USA hasta ${selectedYardQuote.destinoPais || 'El Salvador'}`
+                                : `Desde yarda (${selectedYardQuote.ubicacion}) hasta ${selectedYardQuote.destinoPais || 'El Salvador'}`,
+                              desc: 'Coordinamos todo el proceso logístico.'
+                            },
                             { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
                             { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
                             { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
@@ -4998,9 +5085,9 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           borderRadius: '12px',
                           padding: '0.75rem 0.85rem',
                           display: 'grid',
-                          gridTemplateColumns: '1fr 1fr 1fr',
+                          gridTemplateColumns: '1fr 1.5fr',
                           alignItems: 'center',
-                          gap: '0.6rem'
+                          gap: '0.75rem'
                         }}>
                           <div style={{ borderRight: '1px solid #cbd5e1', paddingRight: '0.5rem' }}>
                             <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0a1931', lineHeight: 1.2 }}>
@@ -5008,16 +5095,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                             </div>
                             <div style={{ fontSize: '0.7rem', color: '#475569' }}>(según su necesidad)</div>
                           </div>
-                          <div style={{ borderRight: '1px solid #cbd5e1', paddingRight: '0.5rem' }}>
-                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
-                              📦 Menaje dentro del vehículo (carga)
-                            </div>
-                            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#2563eb', marginTop: '3px' }}>
-                              + {fmtUsd(menajeExtraUsd)}
-                            </div>
-                          </div>
                           <div>
-                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
+                            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.2 }}>
                               🛻 Recolección a domicilio en USA
                             </div>
                             <div style={{ fontSize: '0.98rem', fontWeight: 900, color: '#2563eb', marginTop: '3px' }}>

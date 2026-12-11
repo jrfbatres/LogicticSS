@@ -38,7 +38,7 @@ const chat = async (req, res) => {
     }
 
     const model = genAI.getGenerativeModel({
-      model: "gemini-3.5-flash",
+      model: "gemini-2.5-flash",
       systemInstruction: system_prompt,
       generationConfig: {
         temperature: 0.2 // Temperatura baja para que sea estricto con las reglas
