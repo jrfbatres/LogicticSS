@@ -3492,8 +3492,14 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
         return (
           <div>
-            {resolvedLocation && (
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <MapPin size={16} color="var(--accent-color)" />
+                <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Enviar desde (USA)
+                </span>
+              </div>
+              {resolvedLocation && (
                 <button onClick={() => {
                   setZipCode('');
                   setCity('');
@@ -3503,8 +3509,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                 }} style={{ background: 'transparent', border: 'none', color: '#3b82f6', cursor: 'pointer', textDecoration: 'underline', fontSize: '0.85rem' }}>
                   Editar
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
             {!resolvedLocation ? (
               <>
@@ -3639,7 +3645,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <MapPin size={16} color="var(--accent-color)" />
               <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                Destino del Contenedor
+                Enviar a (Destino)
               </span>
             </div>
 
@@ -3765,7 +3771,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.5rem' }}>
             <Map size={16} color="var(--accent-color)" />
             <span style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-              País de Destino (¿Hacia dónde?)
+              Enviar a (Destino)
             </span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(2, destinationCountries.length)}, 1fr)`, gap: '0.5rem' }}>
