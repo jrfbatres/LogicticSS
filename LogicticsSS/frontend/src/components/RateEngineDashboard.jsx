@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '../config/api';
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Loader2, CheckCircle2, Building, Map, Car, Plus, Trash2, Box, Ship, ChevronDown, ChevronRight, Anchor, User, Sparkles, Navigation, Maximize2, X, Copy, Check } from 'lucide-react';
+import { MapPin, Loader2, CheckCircle2, Building, Map, Car, Plus, Trash2, Box, Ship, ChevronDown, ChevronRight, Anchor, User, Sparkles, Navigation, Maximize2, X, Copy, Check, Save } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import RateCard from './RateCard';
 import QuoteDocumentModal from './QuoteDocumentModal';
@@ -96,6 +96,95 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   const [selectedYardQuote, setSelectedYardQuote] = useState(null);
   const [quotePopupTab, setQuotePopupTab] = useState('resumen'); // 'resumen' | 'detalle'
   const [copyImageStatus, setCopyImageStatus] = useState('idle'); // 'idle' | 'copying' | 'copied' | 'downloaded'
+  const [showSaveQuoteModal, setShowSaveQuoteModal] = useState(false);
+  const [saveQuoteName, setSaveQuoteName] = useState('');
+  const [saveQuotePhone, setSaveQuotePhone] = useState('');
+  const [saveQuoteStatus, setSaveQuoteStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
+  const [saveQuoteError, setSaveQuoteError] = useState('');
+  const [savedQuoteId, setSavedQuoteId] = useState(null);
+
+  const handleSaveQuoteSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedYardQuote) return;
+    const nombre = saveQuoteName.trim();
+    const telefono = saveQuotePhone.trim();
+    if (!nombre || !telefono) {
+      setSaveQuoteError('Ingresa tu nombre y número de teléfono.');
+      return;
+    }
+    setSaveQuoteStatus('saving');
+    setSaveQuoteError('');
+    try {
+      const liveGrua = parseFloat(gruaAYardaUsd);
+      const gruaUsd = !isNaN(liveGrua) && liveGrua > 0
+        ? Number(liveGrua.toFixed(2))
+        : Number(selectedYardQuote.grua_usd || 0);
+      const esVeh = Boolean(selectedYardQuote.esSoloVehiculos);
+      const esPallet = !esVeh && (String(selectedYardQuote.tipo || containerSize || '').toLowerCase().includes('pallet'));
+      const tipoCot = esVeh ? 'VEHICULO' : (esPallet ? 'PALLET' : 'CONTENEDOR');
+
+      const payload = {
+        cliente_nombre: nombre,
+        cliente_telefono: telefono,
+        tipo_cotizacion: tipoCot,
+        origen_zip: zipCode || null,
+        origen_ciudad: city || null,
+        origen_estado: state || null,
+        origen_completo: resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || null)),
+        proveedor_nombre: selectedYardQuote.proveedor || null,
+        yarda_nombre: selectedYardQuote.yarda || null,
+        yarda_ubicacion: selectedYardQuote.ubicacion || null,
+        distancia_millas: selectedYardQuote.distance_miles ?? null,
+        duracion_estimada: selectedYardQuote.duration_formatted || null,
+        destino_pais: selectedYardQuote.destinoPais || (esVeh ? (selectedDestCountry?.nombre || 'El Salvador') : 'El Salvador'),
+        destino_codigo: esVeh ? (selectedDestCountry?.codigo || 'SV') : (containerDestCode || 'SV'),
+        destino_departamento: !esVeh && containerDestCode === 'SV' ? (svDepartamento || null) : null,
+        destino_distrito: !esVeh && containerDestCode === 'SV' ? (svDistrito || null) : null,
+        destino_municipio: !esVeh && containerDestCode === 'SV' ? (svMunicipio || null) : null,
+        distancia_aduana_km: !esVeh && containerDestCode === 'SV' && svAduanaRoute?.distance_km != null
+          ? Number(svAduanaRoute.distance_km)
+          : null,
+        contenedor_tamano: esVeh ? null : (selectedYardQuote.tipo || containerSize || null),
+        cantidad_pallets: esPallet ? palletCount : null,
+        incluye_vehiculo: Boolean(esVeh || selectedYardQuote.conVehiculo || vehicles.length > 0),
+        vehiculos: (vehicles || []).map((v) => ({
+          marca: v.marca || '',
+          modelo: v.modelo || '',
+          anio: v.anio || '',
+          tipoBase: v.tipoBase || 'Vehículo',
+          largo: v.largo || null,
+          alto: v.alto || null,
+          defensa: Boolean(v.defensa),
+          llevaMercaderia: Boolean(v.llevaMercaderia)
+        })),
+        total_usd: selectedYardQuote.precio_total_usd ?? (selectedYardQuote.sinCarga ? selectedYardQuote.sinCarga.total : null),
+        total_sin_carga_usd: selectedYardQuote.sinCarga ? Number(selectedYardQuote.sinCarga.total) : null,
+        total_con_carga_usd: selectedYardQuote.conCarga ? Number(selectedYardQuote.conCarga.total) : null,
+        grua_usd: gruaUsd,
+        margen_maritimo_pct: Number(maritimeMarginPct || 0),
+        detalle_costos: {
+          secciones: selectedYardQuote.desglose || [],
+          sinCarga: selectedYardQuote.sinCarga || null,
+          conCarga: selectedYardQuote.conCarga || null
+        }
+      };
+
+      const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cotizaciones`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'No se pudo guardar la cotización.');
+      }
+      setSavedQuoteId(json.data?.id || null);
+      setSaveQuoteStatus('saved');
+    } catch (err) {
+      setSaveQuoteStatus('error');
+      setSaveQuoteError(err.message || 'Error de conexión al guardar la cotización.');
+    }
+  };
 
   // Helper compartido para alinear rubros en tabla comparativa (Sin carga vs Con carga)
   const buildComparativeSections = (sinSecciones = [], conSecciones = []) => {
@@ -5660,7 +5749,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                 </div>
               )}
 
-              <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+              <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -5710,7 +5799,244 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                     <><Copy size={17} /> {quotePopupTab === 'resumen' ? 'Copiar imagen comercial para WhatsApp' : 'Copiar imagen del detalle para WhatsApp'}</>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSaveQuoteStatus('idle');
+                    setSaveQuoteError('');
+                    setSavedQuoteId(null);
+                    setShowSaveQuoteModal(true);
+                  }}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.5rem',
+                    padding: '0.7rem 1rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #022054 0%, #2865AF 100%)',
+                    color: '#ffffff',
+                    fontSize: '0.92rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    boxShadow: '0 3px 10px rgba(2, 32, 84, 0.25)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Save size={17} /> Guardar cotización
+                </button>
               </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+        {/* Popup para Guardar Cotización (Nombre y Teléfono) */}
+        {showSaveQuoteModal && selectedYardQuote && createPortal(
+          <div
+            onClick={() => { if (saveQuoteStatus !== 'saving') setShowSaveQuoteModal(false); }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(2, 16, 40, 0.65)',
+              backdropFilter: 'blur(3px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+              zIndex: 10060
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '420px',
+                background: 'var(--panel-bg)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '14px',
+                padding: '1.25rem',
+                boxShadow: '0 18px 48px rgba(0, 0, 0, 0.35)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Save size={19} color="#2865AF" />
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Guardar Cotización</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSaveQuoteModal(false)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {saveQuoteStatus === 'saved' ? (
+                <div style={{ textAlign: 'center', padding: '0.75rem 0.25rem' }}>
+                  <div style={{
+                    width: '48px',
+                    height: '48px',
+                    borderRadius: '50%',
+                    background: 'rgba(22, 163, 74, 0.14)',
+                    color: '#16a34a',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: '0.65rem'
+                  }}>
+                    <Check size={26} strokeWidth={2.5} />
+                  </div>
+                  <div style={{ fontSize: '1.02rem', fontWeight: 800, color: '#15803d', marginBottom: '0.35rem' }}>
+                    ¡Cotización guardada exitosamente!
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+                    {savedQuoteId ? `Número de registro: #${savedQuoteId}. ` : ''}
+                    Se guardaron tus datos, ruta, {selectedYardQuote.esSoloVehiculos ? 'vehículos' : 'contenedor'} y el detalle completo de costos.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveQuoteModal(false)}
+                    style={{
+                      width: '100%',
+                      padding: '0.65rem 1rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: '#022054',
+                      color: '#ffffff',
+                      fontWeight: 800,
+                      fontSize: '0.9rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleSaveQuoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                  <div style={{
+                    background: 'var(--bg-color)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '8px',
+                    padding: '0.55rem 0.7rem',
+                    fontSize: '0.78rem',
+                    color: 'var(--text-secondary)',
+                    lineHeight: 1.4
+                  }}>
+                    <div><strong style={{ color: 'var(--text-primary)' }}>Ruta:</strong> {resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || selectedYardQuote.ubicacion))} → {selectedYardQuote.destinoPais || 'El Salvador'}</div>
+                    <div>
+                      <strong style={{ color: 'var(--text-primary)' }}>{selectedYardQuote.esSoloVehiculos ? 'Vehículo(s):' : 'Espacio:'}</strong>{' '}
+                      {selectedYardQuote.esSoloVehiculos
+                        ? (vehicles.map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ')).join(', ') || 'Vehículo')
+                        : `${selectedYardQuote.tipo || containerSize || 'Contenedor'}${selectedYardQuote.conVehiculo && vehicles.length > 0 ? ` + ${vehicles.map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ')).join(', ')}` : ''}`}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: '4px' }}>
+                      Nombre completo *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      placeholder="Ej. Juan Pérez"
+                      value={saveQuoteName}
+                      onChange={(e) => setSaveQuoteName(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-color)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.92rem',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: '4px' }}>
+                      Número de teléfono *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      placeholder="Ej. +1 (555) 123-4567 o 7491-2791"
+                      value={saveQuotePhone}
+                      onChange={(e) => setSaveQuotePhone(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.6rem 0.75rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-color)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.92rem',
+                        boxSizing: 'border-box'
+                      }}
+                    />
+                  </div>
+
+                  {saveQuoteError && (
+                    <div style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600 }}>
+                      ⚠ {saveQuoteError}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.2rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowSaveQuoteModal(false)}
+                      disabled={saveQuoteStatus === 'saving'}
+                      style={{
+                        flex: 1,
+                        padding: '0.65rem 0.8rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color)',
+                        background: 'var(--bg-color)',
+                        color: 'var(--text-primary)',
+                        fontWeight: 700,
+                        fontSize: '0.88rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={saveQuoteStatus === 'saving'}
+                      style={{
+                        flex: 1.4,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.45rem',
+                        padding: '0.65rem 0.8rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #022054 0%, #2865AF 100%)',
+                        color: '#ffffff',
+                        fontWeight: 800,
+                        fontSize: '0.88rem',
+                        cursor: saveQuoteStatus === 'saving' ? 'wait' : 'pointer'
+                      }}
+                    >
+                      {saveQuoteStatus === 'saving' ? (
+                        <><Loader2 size={16} className="spin-animation" /> Guardando...</>
+                      ) : (
+                        <><Save size={16} /> Confirmar y guardar</>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>,
           document.body

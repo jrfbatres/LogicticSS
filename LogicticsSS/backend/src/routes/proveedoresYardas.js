@@ -30,4 +30,8 @@ router.get('/paises-destino', ProveedoresYardasController.listarPaisesDestino);
 router.post('/paises-destino', ProveedoresYardasController.crearPaisDestino);
 router.patch('/paises-destino/:id', ProveedoresYardasController.actualizarPaisDestino);
 
+// Cotizaciones guardadas (Contenedores y Vehículos)
+router.get('/cotizaciones', ProveedoresYardasController.listarCotizaciones);
+router.post('/cotizaciones', ProveedoresYardasController.guardarCotizacion);
+
 module.exports = router;

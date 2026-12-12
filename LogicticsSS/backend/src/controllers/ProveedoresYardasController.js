@@ -573,6 +573,118 @@ class ProveedoresYardasController {
       res.status(500).json({ success: false, error: err.message });
     }
   }
+
+  // POST /api/v1/proveedores-yardas/cotizaciones
+  static async guardarCotizacion(req, res) {
+    try {
+      const {
+        cliente_nombre,
+        cliente_telefono,
+        tipo_cotizacion,
+        origen_zip = null,
+        origen_ciudad = null,
+        origen_estado = null,
+        origen_completo = null,
+        proveedor_nombre = null,
+        yarda_nombre = null,
+        yarda_ubicacion = null,
+        distancia_millas = null,
+        duracion_estimada = null,
+        destino_pais,
+        destino_codigo = null,
+        destino_departamento = null,
+        destino_distrito = null,
+        destino_municipio = null,
+        distancia_aduana_km = null,
+        contenedor_tamano = null,
+        cantidad_pallets = null,
+        incluye_vehiculo = false,
+        vehiculos = [],
+        total_usd = null,
+        total_sin_carga_usd = null,
+        total_con_carga_usd = null,
+        grua_usd = 0,
+        margen_maritimo_pct = null,
+        detalle_costos = {}
+      } = req.body || {};
+
+      if (!cliente_nombre || !String(cliente_nombre).trim()) {
+        return res.status(400).json({ success: false, error: 'El nombre del cliente es requerido.' });
+      }
+      if (!cliente_telefono || !String(cliente_telefono).trim()) {
+        return res.status(400).json({ success: false, error: 'El número de teléfono es requerido.' });
+      }
+
+      const result = await pool.query(
+        `INSERT INTO "LogicticSS".cotizaciones_guardadas (
+          cliente_nombre, cliente_telefono, tipo_cotizacion,
+          origen_zip, origen_ciudad, origen_estado, origen_completo,
+          proveedor_nombre, yarda_nombre, yarda_ubicacion, distancia_millas, duracion_estimada,
+          destino_pais, destino_codigo, destino_departamento, destino_distrito, destino_municipio, distancia_aduana_km,
+          contenedor_tamano, cantidad_pallets, incluye_vehiculo, vehiculos,
+          total_usd, total_sin_carga_usd, total_con_carga_usd, grua_usd, margen_maritimo_pct, detalle_costos
+        ) VALUES (
+          $1, $2, $3,
+          $4, $5, $6, $7,
+          $8, $9, $10, $11, $12,
+          $13, $14, $15, $16, $17, $18,
+          $19, $20, $21, $22::jsonb,
+          $23, $24, $25, $26, $27, $28::jsonb
+        )
+        RETURNING *`,
+        [
+          String(cliente_nombre).trim(),
+          String(cliente_telefono).trim(),
+          String(tipo_cotizacion || 'VEHICULO').trim().toUpperCase(),
+          origen_zip ? String(origen_zip).trim() : null,
+          origen_ciudad ? String(origen_ciudad).trim() : null,
+          origen_estado ? String(origen_estado).trim() : null,
+          origen_completo ? String(origen_completo).trim() : null,
+          proveedor_nombre || null,
+          yarda_nombre || null,
+          yarda_ubicacion || null,
+          distancia_millas !== null && distancia_millas !== undefined && !isNaN(Number(distancia_millas)) ? Number(distancia_millas) : null,
+          duracion_estimada || null,
+          String(destino_pais || 'El Salvador').trim(),
+          destino_codigo || null,
+          destino_departamento || null,
+          destino_distrito || null,
+          destino_municipio || null,
+          distancia_aduana_km !== null && distancia_aduana_km !== undefined && !isNaN(Number(distancia_aduana_km)) ? Number(distancia_aduana_km) : null,
+          contenedor_tamano || null,
+          cantidad_pallets !== null && cantidad_pallets !== undefined && !isNaN(Number(cantidad_pallets)) ? parseInt(cantidad_pallets, 10) : null,
+          Boolean(incluye_vehiculo),
+          JSON.stringify(Array.isArray(vehiculos) ? vehiculos : []),
+          total_usd !== null && total_usd !== undefined && !isNaN(Number(total_usd)) ? Number(total_usd) : null,
+          total_sin_carga_usd !== null && total_sin_carga_usd !== undefined && !isNaN(Number(total_sin_carga_usd)) ? Number(total_sin_carga_usd) : null,
+          total_con_carga_usd !== null && total_con_carga_usd !== undefined && !isNaN(Number(total_con_carga_usd)) ? Number(total_con_carga_usd) : null,
+          grua_usd !== null && grua_usd !== undefined && !isNaN(Number(grua_usd)) ? Number(grua_usd) : 0,
+          margen_maritimo_pct !== null && margen_maritimo_pct !== undefined && !isNaN(Number(margen_maritimo_pct)) ? Number(margen_maritimo_pct) : null,
+          JSON.stringify(detalle_costos && typeof detalle_costos === 'object' ? detalle_costos : {})
+        ]
+      );
+
+      res.status(201).json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error('[ProveedoresYardasController] guardarCotizacion error:', err);
+      res.status(500).json({ success: false, error: 'Error al guardar la cotización.' });
+    }
+  }
+
+  // GET /api/v1/proveedores-yardas/cotizaciones
+  static async listarCotizaciones(req, res) {
+    try {
+      const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+      const result = await pool.query(
+        `SELECT * FROM "LogicticSS".cotizaciones_guardadas ORDER BY creado_en DESC, id DESC LIMIT $1`,
+        [limit]
+      );
+      res.json({ success: true, data: result.rows });
+    } catch (err) {
+      console.error('[ProveedoresYardasController] listarCotizaciones error:', err);
+      res.status(500).json({ success: false, error: 'Error al listar cotizaciones guardadas.' });
+    }
+  }
 }
 
 module.exports = ProveedoresYardasController;
