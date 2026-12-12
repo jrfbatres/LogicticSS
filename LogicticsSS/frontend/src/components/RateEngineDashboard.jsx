@@ -532,7 +532,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         : (quote.ubicacion || quote.yarda || 'USA');
       const destinoPlacasTxt = esSV
         ? 'El Salvador entregando placas'
-        : (quote.destinoPais || 'El Salvador');
+        : `aduana en ${quote.destinoPais || 'Guatemala'}`;
       const rutaSalidaTexto = gruaUsd > 0 && origenClienteTxt
         ? `Desde ${origenClienteTxt} hasta ${destinoPlacasTxt}`
         : `Desde yarda ${yardaTxt} hasta ${destinoPlacasTxt}`;
@@ -712,20 +712,33 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.font = `600 14.5px ${FONT}`;
       ctx.fillText(`📍 ${rutaSalidaTexto}`, W / 2, infoY + 43, W - PAD * 2 - 24);
 
-      // 4) 5 filas de beneficios
-      const beneficios = [
-        { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta ${quote.destinoPais || 'El Salvador'}.` },
-        {
-          icon: '🚚',
-          titulo: gruaUsd > 0
-            ? `Desde tu puerta en USA hasta ${quote.destinoPais || 'El Salvador'}`
-            : `Desde yarda (${quote.ubicacion}) hasta ${quote.destinoPais || 'El Salvador'}`,
-          desc: 'Coordinamos todo el proceso logístico.'
-        },
-        { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
-        { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
-        { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
-      ];
+      // 4) Filas de beneficios (El Salvador con aduana/placas vs Guatemala solo hasta aduana)
+      const beneficios = esSV
+        ? [
+            { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta El Salvador.` },
+            {
+              icon: '🚚',
+              titulo: gruaUsd > 0
+                ? 'Desde tu puerta en USA hasta El Salvador'
+                : `Desde yarda (${quote.ubicacion}) hasta El Salvador`,
+              desc: 'Coordinamos todo el proceso logístico.'
+            },
+            { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
+            { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
+            { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
+          ]
+        : [
+            { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta aduana en ${quote.destinoPais || 'Guatemala'}.` },
+            {
+              icon: '🚚',
+              titulo: gruaUsd > 0
+                ? `Desde tu puerta en USA hasta aduana en ${quote.destinoPais || 'Guatemala'}`
+                : `Desde yarda (${quote.ubicacion}) hasta aduana en ${quote.destinoPais || 'Guatemala'}`,
+              desc: 'Coordinamos todo el traslado marítimo hasta aduana.'
+            },
+            { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'Flete marítimo, BL y coordinación incluidos.', highlight: true },
+            { icon: '📋', titulo: 'Entrega en aduana destino', desc: 'Solo traslado hasta aduana (no incluye trámites de aduana ni placas).' }
+          ];
 
       let by = infoY + infoH + 16;
       ctx.textAlign = 'left';
@@ -1486,10 +1499,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     const cfg = cfgOverride || cargosConfig;
     const vehiculosLista = vehicles.slice(0, 2);
 
+    const esGuatemala = paisCod === 'GT';
     const transporteRubros = [];
-    const aduanaRubros = [
-      { concepto: 'Descarga de Vehículo de Contenedor', monto: Number(cfg.aduana_descarga_vehiculo_contenedor ?? 100) }
-    ];
+    const aduanaRubros = esGuatemala
+      ? []
+      : [{ concepto: 'Descarga de Vehículo de Contenedor', monto: Number(cfg.aduana_descarga_vehiculo_contenedor ?? 100) }];
     const placasRubros = [];
 
     for (let idx = 0; idx < vehiculosLista.length; idx++) {
@@ -1520,30 +1534,33 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         });
       }
 
-      aduanaRubros.push(
-        { concepto: `Tasa aduanal de vehículo${vehTag}`, monto: Number(cfg.aduana_vehiculo ?? 18) },
-        { concepto: `Trámite de vehículo — póliza y características${vehTag}`, monto: Number(cfg.aduana_tramite_vehiculo ?? 60) }
-      );
-
-      // Cargos de aduana en El Salvador por llevar mercadería dentro del vehículo (póliza aparte)
-      if (llevaCarga && paisCod === 'SV') {
+      // Para Guatemala NO se calculan costos en aduana ni trámites de placas (solo traslado hasta aduana)
+      if (!esGuatemala) {
         aduanaRubros.push(
-          { concepto: `Tasa aduanal de menaje${vehTag}`, monto: Number(cfg.aduana_menaje ?? 18) },
-          { concepto: `Conteo de mercadería${vehTag}`, monto: Number(cfg.aduana_conteo_menaje ?? 20) },
-          { concepto: `Gestión administrativa de mercadería — póliza de menaje${vehTag}`, monto: Number(cfg.aduana_gestion_mercaderia_vehiculo ?? 60) },
-          {
-            concepto: `Multa por mala declaración (si no se declara correctamente)${vehTag}`,
-            nota: 'Si aduana no realiza este cobro, se devolverá esta cantidad.',
-            monto: Number(cfg.aduana_multa_mala_declaracion ?? 50)
-          }
+          { concepto: `Tasa aduanal de vehículo${vehTag}`, monto: Number(cfg.aduana_vehiculo ?? 18) },
+          { concepto: `Trámite de vehículo — póliza y características${vehTag}`, monto: Number(cfg.aduana_tramite_vehiculo ?? 60) }
+        );
+
+        // Cargos de aduana en El Salvador por llevar mercadería dentro del vehículo (póliza aparte)
+        if (llevaCarga && paisCod === 'SV') {
+          aduanaRubros.push(
+            { concepto: `Tasa aduanal de menaje${vehTag}`, monto: Number(cfg.aduana_menaje ?? 18) },
+            { concepto: `Conteo de mercadería${vehTag}`, monto: Number(cfg.aduana_conteo_menaje ?? 20) },
+            { concepto: `Gestión administrativa de mercadería — póliza de menaje${vehTag}`, monto: Number(cfg.aduana_gestion_mercaderia_vehiculo ?? 60) },
+            {
+              concepto: `Multa por mala declaración (si no se declara correctamente)${vehTag}`,
+              nota: 'Si aduana no realiza este cobro, se devolverá esta cantidad.',
+              monto: Number(cfg.aduana_multa_mala_declaracion ?? 50)
+            }
+          );
+        }
+
+        placasRubros.push(
+          { concepto: `Emisión de gases${vehTag}`, monto: Number(cfg.placas_emision_gases ?? 20) },
+          { concepto: `Experticia${vehTag}`, monto: Number(calcularExperticiaVehiculo(v, cfg)) },
+          { concepto: `Placas${vehTag}`, monto: Number(cfg.placas_costo ?? 88.02) }
         );
       }
-
-      placasRubros.push(
-        { concepto: `Emisión de gases${vehTag}`, monto: Number(cfg.placas_emision_gases ?? 20) },
-        { concepto: `Experticia${vehTag}`, monto: Number(calcularExperticiaVehiculo(v, cfg)) },
-        { concepto: `Placas${vehTag}`, monto: Number(cfg.placas_costo ?? 88.02) }
-      );
     }
 
     transporteRubros.push({
@@ -1557,13 +1574,13 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     const serviciosPorVeh = Number((serviciosTotal / vehiculosLista.length).toFixed(2));
     const secciones = [
       { titulo: 'Transporte Marítimo y Destino', rubros: transporteRubros },
-      { titulo: 'Costos en Aduana', rubros: aduanaRubros },
-      { titulo: 'Trámites de Placas', rubros: placasRubros },
+      ...(aduanaRubros.length > 0 ? [{ titulo: 'Costos en Aduana', rubros: aduanaRubros }] : []),
+      ...(placasRubros.length > 0 ? [{ titulo: 'Trámites de Placas', rubros: placasRubros }] : []),
       {
         titulo: 'Nuestros Servicios',
         rubros: [{
           concepto: vehiculosLista.length >= 2
-            ? `Servicios profesionales (${vehiculosLista.length} vehículos · $${serviciosPorVeh} c/u)`
+            ? `Servicios profesionales (${vehiculosLista.length} vehículos · ${serviciosPorVeh} c/u)`
             : 'Servicios profesionales (1 vehículo)',
           monto: serviciosTotal
         }]
@@ -4864,7 +4881,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                       : (selectedYardQuote.ubicacion || selectedYardQuote.yarda || 'USA');
                     const destinoPlacasResumenTxt = esSVDest
                       ? 'El Salvador entregando placas'
-                      : (selectedYardQuote.destinoPais || 'El Salvador');
+                      : `aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`;
                     const rutaSalidaResumenTexto = gruaUsd > 0 && origenDireccion && origenDireccion !== 'tu dirección'
                       ? `Desde ${origenDireccion} hasta ${destinoPlacasResumenTxt}`
                       : `Desde yarda ${yardaResumenTxt} hasta ${destinoPlacasResumenTxt}`;
@@ -5041,21 +5058,35 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           </div>
                         </div>
 
-                        {/* Lista de 5 beneficios */}
+                        {/* Lista de beneficios (El Salvador con aduana/placas vs Guatemala solo hasta aduana) */}
                         <div style={{ display: 'flex', flexDirection: 'column', marginTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
-                          {[
-                            { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) hasta ${selectedYardQuote.destinoPais || 'El Salvador'}.` },
-                            {
-                              icon: '🚚',
-                              titulo: gruaUsd > 0
-                                ? `Desde tu puerta en USA hasta ${selectedYardQuote.destinoPais || 'El Salvador'}`
-                                : `Desde yarda (${selectedYardQuote.ubicacion}) hasta ${selectedYardQuote.destinoPais || 'El Salvador'}`,
-                              desc: 'Coordinamos todo el proceso logístico.'
-                            },
-                            { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
-                            { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
-                            { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
-                          ].map((b, idx) => (
+                          {(esSVDest
+                            ? [
+                                { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) hasta El Salvador.` },
+                                {
+                                  icon: '🚚',
+                                  titulo: gruaUsd > 0
+                                    ? 'Desde tu puerta en USA hasta El Salvador'
+                                    : `Desde yarda (${selectedYardQuote.ubicacion}) hasta El Salvador`,
+                                  desc: 'Coordinamos todo el proceso logístico.'
+                                },
+                                { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'No se te va a cobrar más.', highlight: true },
+                                { icon: '📄', titulo: 'Trámites completos', desc: 'Gestión, aduana, gases, experticia y más.' },
+                                { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
+                              ]
+                            : [
+                                { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}.` },
+                                {
+                                  icon: '🚚',
+                                  titulo: gruaUsd > 0
+                                    ? `Desde tu puerta en USA hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`
+                                    : `Desde yarda (${selectedYardQuote.ubicacion}) hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`,
+                                  desc: 'Coordinamos todo el traslado marítimo hasta aduana.'
+                                },
+                                { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'Flete marítimo, BL y coordinación incluidos.', highlight: true },
+                                { icon: '📋', titulo: 'Entrega en aduana destino', desc: 'Solo traslado hasta aduana (no incluye trámites de aduana ni placas).' }
+                              ]
+                          ).map((b, idx, arr) => (
                             <div
                               key={idx}
                               style={{
@@ -5063,7 +5094,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                                 alignItems: 'center',
                                 gap: '0.75rem',
                                 padding: '0.52rem 0.3rem',
-                                borderBottom: idx < 4 ? '1px solid #f1f5f9' : 'none'
+                                borderBottom: idx < arr.length - 1 ? '1px solid #f1f5f9' : 'none'
                               }}
                             >
                               <span style={{ fontSize: '1.55rem', width: '36px', textAlign: 'center', flexShrink: 0 }}>{b.icon}</span>
