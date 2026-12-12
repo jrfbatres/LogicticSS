@@ -532,7 +532,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         : (quote.ubicacion || quote.yarda || 'USA');
       const destinoPlacasTxt = esSV
         ? 'El Salvador entregando placas'
-        : `aduana en ${quote.destinoPais || 'Guatemala'}`;
+        : `puesto en aduana en ${quote.destinoPais || 'Guatemala'}`;
       const rutaSalidaTexto = gruaUsd > 0 && origenClienteTxt
         ? `Desde ${origenClienteTxt} hasta ${destinoPlacasTxt}`
         : `Desde yarda ${yardaTxt} hasta ${destinoPlacasTxt}`;
@@ -660,7 +660,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.fillText(
         esSV
           ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
-          : `Importación de vehículo hacia ${quote.destinoPais}`,
+          : `Vehículo puesto en aduana en ${quote.destinoPais || 'Guatemala'}`,
         W / 2,
         232
       );
@@ -728,16 +728,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
           ]
         : [
-            { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) hasta aduana en ${quote.destinoPais || 'Guatemala'}.` },
+            { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${quote.ubicacion}) puesto en aduana en ${quote.destinoPais || 'Guatemala'}.` },
             {
               icon: '🚚',
               titulo: gruaUsd > 0
-                ? `Desde tu puerta en USA hasta aduana en ${quote.destinoPais || 'Guatemala'}`
-                : `Desde yarda (${quote.ubicacion}) hasta aduana en ${quote.destinoPais || 'Guatemala'}`,
-              desc: 'Coordinamos todo el traslado marítimo hasta aduana.'
+                ? `Desde tu puerta en USA puesto en aduana`
+                : `Desde yarda (${quote.ubicacion}) puesto en aduana`,
+              desc: `Coordinamos todo el traslado marítimo hasta aduana en ${quote.destinoPais || 'Guatemala'}.`
             },
             { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'Flete marítimo, BL y coordinación incluidos.', highlight: true },
-            { icon: '📋', titulo: 'Entrega en aduana destino', desc: 'Solo traslado hasta aduana (no incluye trámites de aduana ni placas).' }
+            { icon: '📋', titulo: 'Puesto en aduana — trámite aparte', desc: 'El trámite aduanal se realiza por aparte (no incluye aduana ni placas).' },
+            { icon: '⚖️', titulo: 'Impuestos según ley de Guatemala', desc: 'Los impuestos dependen del vehículo y las leyes vigentes de Guatemala.' }
           ];
 
       let by = infoY + infoH + 16;
@@ -1568,8 +1569,12 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       monto: Number(yarda.cargo_bl_usd ?? 25)
     });
 
-    const servicioUno = Number(cfg.servicio_solo_vehiculo ?? 650);
-    const servicioDos = Number(cfg.servicio_dos_vehiculos ?? 900);
+    const servicioUno = esGuatemala
+      ? Number(cfg.servicio_vehiculo_guatemala ?? 250)
+      : Number(cfg.servicio_solo_vehiculo ?? 650);
+    const servicioDos = esGuatemala
+      ? Number((servicioUno * 2).toFixed(2))
+      : Number(cfg.servicio_dos_vehiculos ?? 900);
     const serviciosTotal = vehiculosLista.length >= 2 ? servicioDos : servicioUno;
     const serviciosPorVeh = Number((serviciosTotal / vehiculosLista.length).toFixed(2));
     const secciones = [
@@ -4881,7 +4886,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                       : (selectedYardQuote.ubicacion || selectedYardQuote.yarda || 'USA');
                     const destinoPlacasResumenTxt = esSVDest
                       ? 'El Salvador entregando placas'
-                      : `aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`;
+                      : `puesto en aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`;
                     const rutaSalidaResumenTexto = gruaUsd > 0 && origenDireccion && origenDireccion !== 'tu dirección'
                       ? `Desde ${origenDireccion} hasta ${destinoPlacasResumenTxt}`
                       : `Desde yarda ${yardaResumenTxt} hasta ${destinoPlacasResumenTxt}`;
@@ -5008,7 +5013,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#1e293b' }}>
                             {esSVDest
                               ? 'Gestión completa bajo la Ley de Hermanos Lejanos (HL)'
-                              : `Importación de vehículo hacia ${selectedYardQuote.destinoPais}`}
+                              : `Vehículo puesto en aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`}
                           </div>
                           {esSVDest && (
                             <div style={{
@@ -5075,16 +5080,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                                 { icon: '🪪', titulo: 'Hasta la entrega de tus placas', desc: 'Placas y tarjeta de circulación a tu nombre.' }
                               ]
                             : [
-                                { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}.` },
+                                { icon: '🚢', titulo: 'Incluye flete y contenedor', desc: `Desde el puerto en USA (${selectedYardQuote.ubicacion}) puesto en aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}.` },
                                 {
                                   icon: '🚚',
                                   titulo: gruaUsd > 0
-                                    ? `Desde tu puerta en USA hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`
-                                    : `Desde yarda (${selectedYardQuote.ubicacion}) hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}`,
-                                  desc: 'Coordinamos todo el traslado marítimo hasta aduana.'
+                                    ? 'Desde tu puerta en USA puesto en aduana'
+                                    : `Desde yarda (${selectedYardQuote.ubicacion}) puesto en aduana`,
+                                  desc: `Coordinamos todo el traslado marítimo hasta aduana en ${selectedYardQuote.destinoPais || 'Guatemala'}.`
                                 },
                                 { icon: '💵', titulo: 'Sin gastos ocultos', desc: 'Flete marítimo, BL y coordinación incluidos.', highlight: true },
-                                { icon: '📋', titulo: 'Entrega en aduana destino', desc: 'Solo traslado hasta aduana (no incluye trámites de aduana ni placas).' }
+                                { icon: '📋', titulo: 'Puesto en aduana — trámite aparte', desc: 'El trámite aduanal se realiza por aparte (no incluye aduana ni placas).' },
+                                { icon: '⚖️', titulo: 'Impuestos según ley de Guatemala', desc: 'Los impuestos dependen del vehículo y las leyes vigentes de Guatemala.' }
                               ]
                           ).map((b, idx, arr) => (
                             <div
@@ -5641,6 +5647,9 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                   color: 'var(--text-primary)'
                 }}>
                   <div style={{ fontWeight: 800, color: '#b45309', marginBottom: '2px' }}>⚠ Notas importantes</div>
+                  {String(selectedYardQuote.destinoPais || '').toLowerCase().includes('guatemala') && (
+                    <div>• <strong>Puesto en aduana en Guatemala:</strong> el trámite aduanal es aparte y los impuestos dependen del vehículo y las leyes vigentes de Guatemala.</div>
+                  )}
                   <div>• <strong>No incluye grúa</strong> a la yarda (se cotiza por aparte).</div>
                   {(selectedYardQuote.esSoloVehiculos || selectedYardQuote.conVehiculo) && (
                     <>
