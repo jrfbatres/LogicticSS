@@ -20,6 +20,10 @@ router.patch('/yardas/:id', requireAdminJwt, ProveedoresYardasController.actuali
 // Guardar/actualizar precio por yarda y tipo ('pallet', '10', '20', '40', '45', '40_nor') (Admin JWT)
 router.put('/tarifas', requireAdminJwt, ProveedoresYardasController.guardarTarifa);
 
+// Guardar/actualizar tarifas por pallet (Admin JWT)
+router.post('/tarifas-pallets', requireAdminJwt, ProveedoresYardasController.crearTarifaPallet);
+router.put('/tarifas-pallets/:id', requireAdminJwt, ProveedoresYardasController.actualizarTarifaPallet);
+
 // Actualizar precio de vehículo por yarda y categoría (Admin JWT)
 router.put('/tarifas-vehiculos', requireAdminJwt, ProveedoresYardasController.guardarTarifaVehiculo);
 

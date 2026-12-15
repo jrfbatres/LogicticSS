@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Lock, LogOut, ArrowLeft, Settings, Ship, Car, Landmark, ClipboardList,
-  KeyRound, Save, Check, Loader2, RefreshCw, AlertCircle, Eye, EyeOff
+  KeyRound, Save, Check, Loader2, RefreshCw, AlertCircle, Eye, EyeOff, Plus, Package
 } from 'lucide-react';
 import { API_BASE_URL } from '../config/api';
 
@@ -62,6 +62,23 @@ const TIPO_LABELS = {
   '45': "45 pies"
 };
 
+const VEHICULO_RANGOS_PIES = {
+  pequenos: "Hasta 15' largo · Alto ≤ 5'0\" (≤ 4.57 m)",
+  pequenos_2: "Hasta 15' largo · Alto ≤ 5'3\" (GT DE: 15'1\" a 15'6\")",
+  medianos: "15'1\" a 16'0\" largo · Alto ≤ 5'6\" (GT DE: 15'7\" a 16'6\")",
+  grandes: "16'1\" a 16'11\" largo (hasta 17' · ≤ 5.16 m)",
+  extragrandes: "17'0\" a 17'11\" largo (hasta 18' · ≤ 5.46 m)",
+  extragrandes_1: "18'0\" a 18'11\" largo (GT hasta 20' · ≤ 5.77 m)",
+  sobredimensionados: "19'0\" a 21'11\" largo (Sobredimensionados)",
+  moto_piso_7: "Hasta 7'0\" largo (sobre piso)",
+  moto_piso_7_up: "Desde 7'1\" en adelante (sobre piso)",
+  moto_pickup: "Motocicleta en cama de pickup",
+  cuatrimoto_7: "Hasta 7'0\" largo (ATV / Cuatrimoto)",
+  cuatrimoto_7_10: "7'1\" a 10'0\" largo (ATV / Cuatrimoto)",
+  cuatrimoto_10_up: "Más de 10'0\" largo (tarifa de auto)",
+  carga_repuestos: "Mercadería / carga dentro del vehículo"
+};
+
 function ConfiguracionAdminScreen({ onBackToLanding }) {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY) || '');
   const [adminUser, setAdminUser] = useState(null);
@@ -94,8 +111,17 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
   const [cargoDrafts, setCargoDrafts] = useState({});
   const [provBlDrafts, setProvBlDrafts] = useState({});
   const [contDrafts, setContDrafts] = useState({}); // key: `${yardaId}|${dest}|${tipo}` -> { precio_usd, descarga_usd }
+  const [palletDrafts, setPalletDrafts] = useState({}); // key: rule.id -> { cantidad_min, cantidad_max, tipo_calculo, precio_usd }
   const [vehDrafts, setVehDrafts] = useState({});   // key: `${yardaId}|${pais}|${cat}` -> precio_usd
   const [fleteDrafts, setFleteDrafts] = useState({}); // key: rule.id -> { tarifa_base_usd, precio_por_km_usd, margen_porcentaje, tarifa_minima_usd }
+
+  // Formularios para agregar proveedor, yarda y regla de pallet
+  const [showNewProvForm, setShowNewProvForm] = useState(false);
+  const [newProv, setNewProv] = useState({ nombre: '', cargo_bl_usd: '25', notas: '' });
+  const [addingYardaProvId, setAddingYardaProvId] = useState(null);
+  const [newYarda, setNewYarda] = useState({ nombre: '', ciudad: '', estado: '', codigo_estado: '', latitud: '', longitud: '' });
+  const [addingPalletProvId, setAddingPalletProvId] = useState(null);
+  const [newPalletRule, setNewPalletRule] = useState({ yarda_id: '', cantidad_min: '1', cantidad_max: '1', tipo_calculo: 'TOTAL_FIJO', precio_usd: '' });
 
   // Change password form
   const [currentPassword, setCurrentPassword] = useState('');
@@ -152,6 +178,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
 
         const pBl = {};
         const ctD = {};
+        const plD = {};
         const vD = {};
         for (const p of provs) {
           pBl[p.id] = String(p.cargo_bl_usd ?? 25);
@@ -164,6 +191,16 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                 };
               }
             }
+            for (const listPallets of Object.values(y.tarifas_pallets_por_destino || {})) {
+              for (const pr of (listPallets || [])) {
+                plD[pr.id] = {
+                  cantidad_min: String(pr.cantidad_min ?? 1),
+                  cantidad_max: pr.cantidad_max !== null && pr.cantidad_max !== undefined ? String(pr.cantidad_max) : '',
+                  tipo_calculo: pr.tipo_calculo || 'TOTAL_FIJO',
+                  precio_usd: pr.precio_usd !== null && pr.precio_usd !== undefined ? String(pr.precio_usd) : ''
+                };
+              }
+            }
             for (const [pais, mapCats] of Object.entries(y.tarifas_vehiculos_por_pais || {})) {
               for (const [cat, info] of Object.entries(mapCats || {})) {
                 vD[`${y.id}|${pais}|${cat}`] = String(info.precio_usd ?? '');
@@ -173,6 +210,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
         }
         setProvBlDrafts(pBl);
         setContDrafts(ctD);
+        setPalletDrafts(plD);
         setVehDrafts(vD);
 
         const fD = {};
@@ -264,6 +302,126 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || 'Error guardando proveedor');
       showToast('Cargo de BL de proveedor actualizado.');
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const handleCreateProvider = async (e) => {
+    e.preventDefault();
+    if (!newProv.nombre.trim()) return setErrorMsg('Ingresa el nombre del proveedor.');
+    setSavingKey('new-prov');
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/proveedores`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          nombre: newProv.nombre.trim(),
+          cargo_bl_usd: parseFloat(newProv.cargo_bl_usd) || 25,
+          notas: newProv.notas.trim() || null,
+          habilitado: true
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Error creando proveedor');
+      setNewProv({ nombre: '', cargo_bl_usd: '25', notas: '' });
+      setShowNewProvForm(false);
+      await loadAllConfigData();
+      showToast(`Proveedor "${json.data.nombre}" creado correctamente.`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const handleCreateYarda = async (e, provId) => {
+    e.preventDefault();
+    if (!newYarda.nombre.trim() || !newYarda.ciudad.trim() || !newYarda.estado.trim()) {
+      return setErrorMsg('Nombre, ciudad y estado de la yarda son requeridos.');
+    }
+    const lat = parseFloat(newYarda.latitud);
+    const lng = parseFloat(newYarda.longitud);
+    if (isNaN(lat) || isNaN(lng)) return setErrorMsg('Latitud y longitud válidas son requeridas.');
+    setSavingKey(`new-yarda-${provId}`);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/yardas`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          proveedor_id: provId,
+          nombre: newYarda.nombre.trim(),
+          ciudad: newYarda.ciudad.trim(),
+          estado: newYarda.estado.trim(),
+          codigo_estado: newYarda.codigo_estado.trim().toUpperCase() || null,
+          latitud: lat,
+          longitud: lng,
+          habilitado: true
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Error creando yarda');
+      setNewYarda({ nombre: '', ciudad: '', estado: '', codigo_estado: '', latitud: '', longitud: '' });
+      setAddingYardaProvId(null);
+      await loadAllConfigData();
+      showToast(`Yarda "${json.data.nombre}" agregada correctamente.`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const handleSavePalletRate = async (ruleId) => {
+    const d = palletDrafts[ruleId];
+    if (!d) return;
+    setSavingKey(`pallet-${ruleId}`);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/tarifas-pallets/${ruleId}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          cantidad_min: parseInt(d.cantidad_min, 10) || 1,
+          cantidad_max: d.cantidad_max === '' ? null : parseInt(d.cantidad_max, 10),
+          tipo_calculo: d.tipo_calculo || 'TOTAL_FIJO',
+          precio_usd: d.precio_usd === '' ? null : parseFloat(d.precio_usd)
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Error guardando tarifa de pallet');
+      showToast('Tarifa de pallet actualizada.');
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const handleCreatePalletRule = async (e) => {
+    e.preventDefault();
+    if (!newPalletRule.yarda_id) return setErrorMsg('Selecciona una yarda para la regla de pallet.');
+    setSavingKey('new-pallet');
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/tarifas-pallets`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          yarda_id: parseInt(newPalletRule.yarda_id, 10),
+          destino_codigo: contDest,
+          cantidad_min: parseInt(newPalletRule.cantidad_min, 10) || 1,
+          cantidad_max: newPalletRule.cantidad_max === '' ? null : parseInt(newPalletRule.cantidad_max, 10),
+          tipo_calculo: newPalletRule.tipo_calculo || 'TOTAL_FIJO',
+          precio_usd: newPalletRule.precio_usd === '' ? null : parseFloat(newPalletRule.precio_usd)
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Error creando tarifa de pallet');
+      setAddingPalletProvId(null);
+      setNewPalletRule({ yarda_id: '', cantidad_min: '1', cantidad_max: '1', tipo_calculo: 'TOTAL_FIJO', precio_usd: '' });
+      await loadAllConfigData();
+      showToast('Regla de pallet agregada correctamente.');
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -788,9 +946,99 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
           })}
         </div>
 
-        {/* TAB 1: PROVEEDORES Y CONTENEDORES */}
+        {/* TAB 1: PROVEEDORES, CONTENEDORES Y PALLETS */}
         {activeTab === 'proveedores' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* Barra superior: botón Agregar Proveedor */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ fontSize: '0.88rem', color: '#475569', fontWeight: 600 }}>
+                Proveedores registrados: <strong>{proveedores.length}</strong>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewProvForm((v) => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.52rem 0.95rem',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#16a34a',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <Plus size={16} /> Agregar otro proveedor
+              </button>
+            </div>
+
+            {showNewProvForm && (
+              <form
+                onSubmit={handleCreateProvider}
+                style={{
+                  background: '#f0fdf4',
+                  border: '1.5px solid #86efac',
+                  borderRadius: '12px',
+                  padding: '1rem 1.15rem',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'flex-end',
+                  gap: '0.75rem'
+                }}
+              >
+                <div style={{ flex: '1 1 220px' }}>
+                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#14532d', marginBottom: '3px' }}>Nombre del proveedor *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej. Crowley / King Ocean"
+                    value={newProv.nombre}
+                    onChange={(e) => setNewProv((p) => ({ ...p, nombre: e.target.value }))}
+                    style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '7px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div style={{ width: '140px' }}>
+                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#14532d', marginBottom: '3px' }}>BL Vehículos ($)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={newProv.cargo_bl_usd}
+                    onChange={(e) => setNewProv((p) => ({ ...p, cargo_bl_usd: e.target.value }))}
+                    style={{ ...numInputStyle, width: '100%' }}
+                  />
+                </div>
+                <div style={{ flex: '1 1 200px' }}>
+                  <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#14532d', marginBottom: '3px' }}>Notas (opcional)</label>
+                  <input
+                    type="text"
+                    placeholder="Observaciones..."
+                    value={newProv.notas}
+                    onChange={(e) => setNewProv((p) => ({ ...p, notas: e.target.value }))}
+                    style={{ width: '100%', padding: '0.48rem 0.65rem', borderRadius: '7px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <button
+                    type="submit"
+                    disabled={savingKey === 'new-prov'}
+                    style={{ padding: '0.5rem 0.9rem', borderRadius: '7px', border: 'none', background: '#15803d', color: '#ffffff', fontWeight: 800, fontSize: '0.82rem', cursor: 'pointer' }}
+                  >
+                    {savingKey === 'new-prov' ? 'Creando...' : 'Guardar proveedor'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewProvForm(false)}
+                    style={{ padding: '0.5rem 0.75rem', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            )}
+
             {proveedores.map((p) => (
               <div key={p.id} style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.85rem', paddingBottom: '0.7rem', borderBottom: '1px solid #f1f5f9' }}>
@@ -798,7 +1046,26 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                     <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#022054' }}>{p.nombre}</div>
                     <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Costos netos del proveedor en USD (sin margen comercial)</div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setAddingYardaProvId(addingYardaProvId === p.id ? null : p.id)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.42rem 0.72rem',
+                        borderRadius: '7px',
+                        border: '1px solid #022054',
+                        background: '#EBF1FF',
+                        color: '#022054',
+                        fontWeight: 700,
+                        fontSize: '0.78rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Plus size={14} /> Agregar Yarda
+                    </button>
                     <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155' }}>BL Vehículos ($):</label>
                     <input
                       type="number"
@@ -826,6 +1093,57 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                     </button>
                   </div>
                 </div>
+
+                {/* Formulario inline para agregar nueva yarda a este proveedor */}
+                {addingYardaProvId === p.id && (
+                  <form
+                    onSubmit={(e) => handleCreateYarda(e, p.id)}
+                    style={{
+                      marginBottom: '0.9rem',
+                      background: '#f8fafc',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '10px',
+                      padding: '0.8rem',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                      gap: '0.55rem',
+                      alignItems: 'end'
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Nombre Yarda *</label>
+                      <input type="text" required placeholder="Ej. Savannah" value={newYarda.nombre} onChange={(e) => setNewYarda((y) => ({ ...y, nombre: e.target.value }))} style={{ width: '100%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Ciudad *</label>
+                      <input type="text" required placeholder="Savannah" value={newYarda.ciudad} onChange={(e) => setNewYarda((y) => ({ ...y, ciudad: e.target.value }))} style={{ width: '100%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Estado *</label>
+                      <input type="text" required placeholder="Georgia" value={newYarda.estado} onChange={(e) => setNewYarda((y) => ({ ...y, estado: e.target.value }))} style={{ width: '100%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Código (2 letras)</label>
+                      <input type="text" maxLength={2} placeholder="GA" value={newYarda.codigo_estado} onChange={(e) => setNewYarda((y) => ({ ...y, codigo_estado: e.target.value.toUpperCase() }))} style={{ width: '100%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Latitud *</label>
+                      <input type="number" step="any" required placeholder="32.0809" value={newYarda.latitud} onChange={(e) => setNewYarda((y) => ({ ...y, latitud: e.target.value }))} style={{ width: '100%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Longitud *</label>
+                      <input type="number" step="any" required placeholder="-81.0912" value={newYarda.longitud} onChange={(e) => setNewYarda((y) => ({ ...y, longitud: e.target.value }))} style={{ width: '100%', padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      <button type="submit" disabled={savingKey === `new-yarda-${p.id}`} style={{ padding: '0.44rem 0.7rem', borderRadius: '6px', border: 'none', background: '#022054', color: '#ffffff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
+                        Guardar
+                      </button>
+                      <button type="button" onClick={() => setAddingYardaProvId(null)} style={{ padding: '0.44rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.78rem', cursor: 'pointer' }}>
+                        Cerrar
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {/* Selector de destino de contenedor */}
                 <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
@@ -926,6 +1244,200 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                     </tbody>
                   </table>
                 </div>
+
+                {/* SECCIÓN DE PALLETS PARA ESTE PROVEEDOR Y DESTINO */}
+                <div style={{ marginTop: '1.15rem', paddingTop: '0.95rem', borderTop: '2px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.95rem', fontWeight: 900, color: '#022054' }}>
+                      <Package size={17} color="#2865AF" />
+                      <span>Tarifas por Pallet — {activeContDestObj.label}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstYarda = (p.yardas && p.yardas[0]) ? String(p.yardas[0].id) : '';
+                        setNewPalletRule({ yarda_id: firstYarda, cantidad_min: '1', cantidad_max: '1', tipo_calculo: 'TOTAL_FIJO', precio_usd: '' });
+                        setAddingPalletProvId(addingPalletProvId === p.id ? null : p.id);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.36rem 0.7rem',
+                        borderRadius: '7px',
+                        border: '1px solid #2865AF',
+                        background: '#EBF1FF',
+                        color: '#022054',
+                        fontWeight: 700,
+                        fontSize: '0.76rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Plus size={13} /> Agregar regla de pallet
+                    </button>
+                  </div>
+
+                  {addingPalletProvId === p.id && (
+                    <form
+                      onSubmit={handleCreatePalletRule}
+                      style={{
+                        marginBottom: '0.75rem',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        padding: '0.7rem',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'flex-end',
+                        gap: '0.55rem'
+                      }}
+                    >
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Yarda</label>
+                        <select
+                          value={newPalletRule.yarda_id}
+                          onChange={(e) => setNewPalletRule((r) => ({ ...r, yarda_id: e.target.value }))}
+                          style={{ padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                        >
+                          {(p.yardas || []).map((y) => (
+                            <option key={y.id} value={y.id}>{y.nombre} ({y.codigo_estado})</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Mín. pallets</label>
+                        <input type="number" min="1" value={newPalletRule.cantidad_min} onChange={(e) => setNewPalletRule((r) => ({ ...r, cantidad_min: e.target.value }))} style={{ ...numInputStyle, width: '74px' }} />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Máx. (vacío = +)</label>
+                        <input type="number" min="1" placeholder="∞" value={newPalletRule.cantidad_max} onChange={(e) => setNewPalletRule((r) => ({ ...r, cantidad_max: e.target.value }))} style={{ ...numInputStyle, width: '74px' }} />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Tipo cálculo</label>
+                        <select value={newPalletRule.tipo_calculo} onChange={(e) => setNewPalletRule((r) => ({ ...r, tipo_calculo: e.target.value }))} style={{ padding: '0.4rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
+                          <option value="TOTAL_FIJO">Total fijo</option>
+                          <option value="POR_PALLET">Por cada pallet</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700 }}>Precio USD</label>
+                        <input type="number" step="0.01" placeholder="NULL" value={newPalletRule.precio_usd} onChange={(e) => setNewPalletRule((r) => ({ ...r, precio_usd: e.target.value }))} style={numInputStyle} />
+                      </div>
+                      <button type="submit" disabled={savingKey === 'new-pallet'} style={{ padding: '0.44rem 0.8rem', borderRadius: '6px', border: 'none', background: '#022054', color: '#ffffff', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' }}>
+                        Guardar regla
+                      </button>
+                    </form>
+                  )}
+
+                  {(() => {
+                    const palletRows = (p.yardas || []).flatMap((y) =>
+                      ((y.tarifas_pallets_por_destino && y.tarifas_pallets_por_destino[contDest]) || []).map((pr) => ({
+                        ...pr,
+                        yarda_nombre: y.nombre,
+                        codigo_estado: y.codigo_estado
+                      }))
+                    );
+                    if (palletRows.length === 0) {
+                      return (
+                        <div style={{ fontSize: '0.82rem', color: '#64748b', padding: '0.5rem 0' }}>
+                          No hay tarifas de pallets configuradas para este destino.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
+                          <thead>
+                            <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
+                              <th style={{ padding: '0.5rem 0.6rem' }}>Yarda</th>
+                              <th style={{ padding: '0.5rem 0.6rem' }}>Cantidad (Mín – Máx)</th>
+                              <th style={{ padding: '0.5rem 0.6rem' }}>Modo de cálculo</th>
+                              <th style={{ padding: '0.5rem 0.6rem' }}>Tarifa Proveedor (USD)</th>
+                              <th style={{ padding: '0.5rem 0.6rem', textAlign: 'right' }}>Acción</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {palletRows.map((pr) => {
+                              const d = palletDrafts[pr.id] || {
+                                cantidad_min: String(pr.cantidad_min ?? 1),
+                                cantidad_max: pr.cantidad_max !== null && pr.cantidad_max !== undefined ? String(pr.cantidad_max) : '',
+                                tipo_calculo: pr.tipo_calculo || 'TOTAL_FIJO',
+                                precio_usd: pr.precio_usd !== null && pr.precio_usd !== undefined ? String(pr.precio_usd) : ''
+                              };
+                              return (
+                                <tr key={pr.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                  <td style={{ padding: '0.45rem 0.6rem', fontWeight: 700 }}>{pr.yarda_nombre} ({pr.codigo_estado})</td>
+                                  <td style={{ padding: '0.45rem 0.6rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        value={d.cantidad_min}
+                                        onChange={(e) => setPalletDrafts((prev) => ({ ...prev, [pr.id]: { ...d, cantidad_min: e.target.value } }))}
+                                        style={{ ...numInputStyle, width: '58px' }}
+                                      />
+                                      <span>a</span>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        placeholder="o más"
+                                        value={d.cantidad_max}
+                                        onChange={(e) => setPalletDrafts((prev) => ({ ...prev, [pr.id]: { ...d, cantidad_max: e.target.value } }))}
+                                        style={{ ...numInputStyle, width: '68px' }}
+                                      />
+                                    </div>
+                                  </td>
+                                  <td style={{ padding: '0.45rem 0.6rem' }}>
+                                    <select
+                                      value={d.tipo_calculo}
+                                      onChange={(e) => setPalletDrafts((prev) => ({ ...prev, [pr.id]: { ...d, tipo_calculo: e.target.value } }))}
+                                      style={{ padding: '0.38rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.8rem', fontWeight: 600 }}
+                                    >
+                                      <option value="TOTAL_FIJO">Total fijo</option>
+                                      <option value="POR_PALLET">Por cada pallet</option>
+                                    </select>
+                                  </td>
+                                  <td style={{ padding: '0.45rem 0.6rem' }}>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      placeholder="Pendiente"
+                                      value={d.precio_usd}
+                                      onChange={(e) => setPalletDrafts((prev) => ({ ...prev, [pr.id]: { ...d, precio_usd: e.target.value } }))}
+                                      style={numInputStyle}
+                                    />
+                                  </td>
+                                  <td style={{ padding: '0.45rem 0.6rem', textAlign: 'right' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSavePalletRate(pr.id)}
+                                      disabled={savingKey === `pallet-${pr.id}`}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.3rem',
+                                        padding: '0.38rem 0.7rem',
+                                        borderRadius: '6px',
+                                        border: 'none',
+                                        background: '#022054',
+                                        color: '#ffffff',
+                                        fontWeight: 700,
+                                        fontSize: '0.78rem',
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      <Save size={13} /> {savingKey === `pallet-${pr.id}` ? '...' : 'Guardar'}
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
             ))}
           </div>
@@ -969,9 +1481,14 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
-                    <th style={{ padding: '0.6rem' }}>Categoría</th>
+                    <th style={{ padding: '0.6rem' }}>Categoría y Rango en Pies</th>
                     {allYardas.map((y) => (
-                      <th key={y.id} style={{ padding: '0.6rem' }}>{y.nombre} ({y.codigo_estado})</th>
+                      <th key={y.id} style={{ padding: '0.6rem' }}>
+                        <div>{y.nombre} ({y.codigo_estado})</div>
+                        {proveedores.length > 1 && (
+                          <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#64748b' }}>{y.proveedor_nombre}</div>
+                        )}
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -979,8 +1496,10 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                   {vehCategories.map((cat) => (
                     <tr key={cat.categoria_codigo} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '0.55rem 0.6rem' }}>
-                        <div style={{ fontWeight: 700, color: '#0f172a' }}>{cat.categoria_nombre}</div>
-                        <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{cat.categoria_codigo}</div>
+                        <div style={{ fontWeight: 800, color: '#022054' }}>{cat.categoria_nombre}</div>
+                        <div style={{ fontSize: '0.75rem', color: '#334155', fontWeight: 600, marginTop: '2px' }}>
+                          {VEHICULO_RANGOS_PIES[cat.categoria_codigo] || (cat.largo_max_pies ? `Hasta ${cat.largo_max_pies}' largo${cat.alto_max_pies ? ` · Alto ≤ ${cat.alto_max_pies}'` : ''}` : cat.descripcion || cat.categoria_codigo)}
+                        </div>
                       </td>
                       {allYardas.map((y) => {
                         const key = `${y.id}|${vehPais}|${cat.categoria_codigo}`;

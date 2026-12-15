@@ -431,6 +431,93 @@ class ProveedoresYardasController {
     }
   }
 
+  // POST /api/v1/proveedores-yardas/tarifas-pallets
+  static async crearTarifaPallet(req, res) {
+    try {
+      const {
+        yarda_id,
+        destino_codigo = 'SV',
+        cantidad_min = 1,
+        cantidad_max = null,
+        tipo_calculo = 'TOTAL_FIJO',
+        precio_usd = null,
+        pendiente_confirmacion = false,
+        notas = null
+      } = req.body || {};
+      if (!yarda_id) {
+        return res.status(400).json({ success: false, error: 'yarda_id es requerido' });
+      }
+      const dest = String(destino_codigo).trim().toUpperCase();
+      const tipo = tipo_calculo === 'POR_PALLET' ? 'POR_PALLET' : 'TOTAL_FIJO';
+      const result = await pool.query(
+        `INSERT INTO "LogicticSS".tarifas_yarda_pallet
+          (yarda_id, destino_codigo, cantidad_min, cantidad_max, tipo_calculo, precio_usd, pendiente_confirmacion, notas, habilitado)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE)
+         RETURNING *`,
+        [
+          parseInt(yarda_id, 10),
+          dest,
+          parseInt(cantidad_min, 10) || 1,
+          cantidad_max === '' || cantidad_max === null ? null : parseInt(cantidad_max, 10),
+          tipo,
+          precio_usd === '' || precio_usd === null ? null : parseFloat(precio_usd),
+          Boolean(pendiente_confirmacion),
+          notas
+        ]
+      );
+      res.status(201).json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error('[ProveedoresYardasController] crearTarifaPallet error:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  // PUT /api/v1/proveedores-yardas/tarifas-pallets/:id
+  static async actualizarTarifaPallet(req, res) {
+    try {
+      const { id } = req.params;
+      const {
+        cantidad_min,
+        cantidad_max,
+        tipo_calculo,
+        precio_usd,
+        pendiente_confirmacion,
+        notas,
+        habilitado
+      } = req.body || {};
+      const result = await pool.query(
+        `UPDATE "LogicticSS".tarifas_yarda_pallet
+         SET cantidad_min = COALESCE($1, cantidad_min),
+             cantidad_max = $2,
+             tipo_calculo = COALESCE($3, tipo_calculo),
+             precio_usd = $4,
+             pendiente_confirmacion = COALESCE($5, pendiente_confirmacion),
+             notas = COALESCE($6, notas),
+             habilitado = COALESCE($7, habilitado),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $8
+         RETURNING *`,
+        [
+          cantidad_min !== undefined ? parseInt(cantidad_min, 10) : null,
+          cantidad_max === '' || cantidad_max === null || cantidad_max === undefined ? null : parseInt(cantidad_max, 10),
+          tipo_calculo ? (tipo_calculo === 'POR_PALLET' ? 'POR_PALLET' : 'TOTAL_FIJO') : null,
+          precio_usd === '' || precio_usd === null || precio_usd === undefined ? null : parseFloat(precio_usd),
+          typeof pendiente_confirmacion === 'boolean' ? pendiente_confirmacion : null,
+          notas ?? null,
+          typeof habilitado === 'boolean' ? habilitado : null,
+          id
+        ]
+      );
+      if (result.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Tarifa de pallet no encontrada' });
+      }
+      res.json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error('[ProveedoresYardasController] actualizarTarifaPallet error:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   // PUT /api/v1/proveedores-yardas/tarifas-vehiculos
   static async guardarTarifaVehiculo(req, res) {
     try {
