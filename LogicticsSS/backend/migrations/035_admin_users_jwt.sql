@@ -17,5 +17,6 @@ CREATE TABLE IF NOT EXISTS "LogicticSS".usuarios_admin (
 INSERT INTO "LogicticSS".config_cargos_cotizacion (clave, categoria, descripcion, monto_usd)
 VALUES
   ('cargo_bl_contenedor', 'TRANSPORTE', 'Cargo de BL para Contenedores', 40.00),
-  ('servicio_vehiculo_guatemala', 'SERVICIOS', 'Servicios profesionales por vehículo (Guatemala)', 250.00)
+  ('servicio_vehiculo_guatemala', 'SERVICIOS', 'Servicios profesionales por vehículo (Guatemala)', 250.00),
+  ('margen_flete_maritimo_pct', 'TRANSPORTE', 'Porcentaje de margen sobre flete marítimo (%)', 0.00)
 ON CONFLICT (clave) DO NOTHING;

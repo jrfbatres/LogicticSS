@@ -18,9 +18,7 @@ const GRUA_RECARGO_CON_CARGA_USD = 50;
 const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute, onDestinationChange, mode = 'contenedor' }) => {
   // Página de Vehículos: sin selector de espacio ni visualizador de contenedor/menaje
   const isVehicleMode = mode === 'vehiculos';
-  // Margen comercial editable (+/- %) aplicado internamente sobre el flete marítimo (no visible en el detalle/WhatsApp)
-  const [maritimeMarginPct, setMaritimeMarginPct] = useState('15');
-  const maritimeMarkupFactor = 1 + ((parseFloat(maritimeMarginPct) || 0) / 100);
+  // El porcentaje de margen sobre flete marítimo se administra desde Configuración (default 0%)
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -161,7 +159,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         total_sin_carga_usd: selectedYardQuote.sinCarga ? Number(selectedYardQuote.sinCarga.total) : null,
         total_con_carga_usd: selectedYardQuote.conCarga ? Number(selectedYardQuote.conCarga.total) : null,
         grua_usd: gruaUsd,
-        margen_maritimo_pct: Number(maritimeMarginPct || 0),
+        margen_maritimo_pct: Number(cargosConfig.margen_flete_maritimo_pct ?? 0),
         detalle_costos: {
           secciones: selectedYardQuote.desglose || [],
           sinCarga: selectedYardQuote.sinCarga || null,
@@ -1246,7 +1244,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     servicio_pallet_minimo: 150,
     servicio_solo_vehiculo: 650,
     servicio_dos_vehiculos: 900,
-    servicio_menaje_y_vehiculo: 750
+    servicio_menaje_y_vehiculo: 750,
+    margen_flete_maritimo_pct: 0
   });
 
   // === POPUP DE ZOOM DEL VISUALIZADOR ===
@@ -1404,6 +1403,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             : 0);
     }
 
+    const maritimeMarkupFactor = 1 + (Number(cfg.margen_flete_maritimo_pct ?? 0) / 100);
     const fleteConMargen = Number((flete * maritimeMarkupFactor).toFixed(2));
     const transporteRubros = [
       { concepto: `Flete marítimo (${labelTipo})`, monto: fleteConMargen, ...(fleteNota ? { nota: fleteNota } : {}) },
@@ -1606,6 +1606,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       const vehNombre = `${v.anio ? v.anio + ' ' : ''}${v.marca || ''} ${v.modelo || ''}`.trim() || `Vehículo ${idx + 1}`;
       const vehTag = ` (${vehNombre})`;
 
+      const maritimeMarkupFactor = 1 + (Number(cfg.margen_flete_maritimo_pct ?? 0) / 100);
       const fleteVehConMargen = Number((Number(tarifa.precio_usd) * maritimeMarkupFactor).toFixed(2));
       transporteRubros.push({
         concepto: `Flete marítimo — ${vehNombre} (${tarifa.categoria_nombre})`,
@@ -1802,7 +1803,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
     runAutoQuote();
     return () => { cancelled = true; };
-  }, [isVehicleMode, containerStep, closestPorts, containerSize, palletCount, vehicles, gruaAYardaUsd, maritimeMarginPct, selectedDestCountry, containerDestCode, svAduanaRoute, svDistrito, svDepartamento, fleteTerrestreSv, resolvedLocation, zipCode, city, state]);
+  }, [isVehicleMode, containerStep, closestPorts, containerSize, palletCount, vehicles, gruaAYardaUsd, selectedDestCountry, containerDestCode, svAduanaRoute, svDistrito, svDepartamento, fleteTerrestreSv, resolvedLocation, zipCode, city, state]);
 
   useEffect(() => {
     if (hasVehicle && !isVehicleMode) {
@@ -4650,86 +4651,6 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         {/* Resultados de Cotización (Paso final en Contenedores y Vehículos: un solo precio total todo incluido) */}
         {containerStep === 4 && yardQuoteResults && yardQuoteResults.yardas && yardQuoteResults.yardas.length > 0 && (
           <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {/* Control interno discreto de margen sobre flete marítimo (+/- %, no se muestra en detalle ni WhatsApp) */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.5rem',
-              padding: '0.4rem 0.65rem',
-              borderRadius: '7px',
-              background: 'var(--bg-color)',
-              border: '1px dashed var(--border-color)',
-              fontSize: '0.76rem'
-            }}>
-              <span style={{ color: 'var(--text-secondary)', fontWeight: 700 }}>
-                Margen flete marítimo (%):
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <button
-                  type="button"
-                  onClick={() => setMaritimeMarginPct(String(Number(((parseFloat(maritimeMarginPct) || 0) - 1).toFixed(2))))}
-                  style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '5px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--panel-bg)',
-                    color: 'var(--text-primary)',
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  −
-                </button>
-                <div style={{ position: 'relative', width: '62px' }}>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={maritimeMarginPct}
-                    onChange={(e) => {
-                      const raw = e.target.value.replace(/[^0-9.-]/g, '');
-                      const neg = raw.startsWith('-') ? '-' : '';
-                      const unsigned = raw.replace(/-/g, '');
-                      const parts = unsigned.split('.');
-                      const clean = parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : unsigned;
-                      setMaritimeMarginPct(`${neg}${clean}`);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '2px 16px 2px 6px',
-                      borderRadius: '5px',
-                      border: '1px solid var(--border-color)',
-                      background: 'var(--panel-bg)',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.8rem',
-                      fontWeight: 800,
-                      textAlign: 'right',
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                  <span style={{ position: 'absolute', right: '5px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)' }}>%</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMaritimeMarginPct(String(Number(((parseFloat(maritimeMarginPct) || 0) + 1).toFixed(2))))}
-                  style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '5px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--panel-bg)',
-                    color: 'var(--text-primary)',
-                    fontWeight: 800,
-                    cursor: 'pointer'
-                  }}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
             <div style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               Cotización Total — {yardQuoteResults.esSoloVehiculos
                 ? `${yardQuoteResults.cantidadVehiculos} Vehículo${yardQuoteResults.cantidadVehiculos === 1 ? '' : 's'} en Contenedor`

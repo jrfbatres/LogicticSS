@@ -47,7 +47,8 @@ const CARGOS_GRUPOS = [
       { clave: 'servicio_solo_contenedor', label: 'Servicios — Solo Contenedor (referencia)' },
       { clave: 'servicio_pallet_unidad', label: 'Servicios — Por Pallet (unidad)' },
       { clave: 'servicio_pallet_minimo', label: 'Servicios — Pallets (mínimo)' },
-      { clave: 'cargo_bl_contenedor', label: 'Cargo de BL — Contenedores' }
+      { clave: 'cargo_bl_contenedor', label: 'Cargo de BL — Contenedores' },
+      { clave: 'margen_flete_maritimo_pct', label: 'Porcentaje de margen sobre flete marítimo (%)', unit: '%' }
     ]
   }
 ];
@@ -337,9 +338,9 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
     }
   };
 
-  const handleSaveCargo = async (clave, label) => {
+  const handleSaveCargo = async (clave, label, unit = '$') => {
     const val = parseFloat(cargoDrafts[clave]);
-    if (isNaN(val) || val < 0) return setErrorMsg(`Monto inválido para ${label}.`);
+    if (isNaN(val) || (unit !== '%' && val < 0)) return setErrorMsg(`Monto inválido para ${label}.`);
     setSavingKey(`cargo-${clave}`);
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cargos/${encodeURIComponent(clave)}`, {
@@ -350,7 +351,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || 'Error actualizando cargo');
       setCargos((prev) => ({ ...prev, [clave]: val }));
-      showToast(`${label} actualizado a $${val.toFixed(2)}.`);
+      showToast(`${label} actualizado a ${unit === '%' ? `${val}%` : `$${val.toFixed(2)}`}.`);
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -1055,7 +1056,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                           {item.label}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
-                          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b' }}>$</span>
+                          {item.unit !== '%' && <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b' }}>$</span>}
                           <input
                             type="number"
                             step="0.01"
@@ -1063,9 +1064,10 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
                             onChange={(e) => setCargoDrafts((prev) => ({ ...prev, [item.clave]: e.target.value }))}
                             style={{ ...numInputStyle, width: '82px' }}
                           />
+                          {item.unit === '%' && <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b' }}>%</span>}
                           <button
                             type="button"
-                            onClick={() => handleSaveCargo(item.clave, item.label)}
+                            onClick={() => handleSaveCargo(item.clave, item.label, item.unit || '$')}
                             disabled={savingKey === `cargo-${item.clave}`}
                             style={{
                               padding: '0.4rem 0.55rem',
