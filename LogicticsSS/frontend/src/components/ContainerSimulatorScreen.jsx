@@ -1,0 +1,1443 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  ArrowLeft, RotateCw, ArrowUpDown, Trash2, Copy, Sparkles,
+  Box, Layers, Eye, Maximize2, Plus, AlertTriangle, CheckCircle2,
+  Container, RefreshCw, Calculator
+} from 'lucide-react';
+
+// Dimensiones interiores reales en pies (ft)
+const CONTAINERS = {
+  '10': {
+    id: '10',
+    label: "10 Pies",
+    subtitle: "9.3' × 7.7' × 7.8' (559 ft³)",
+    L: 9.3,
+    W: 7.7,
+    H: 7.8,
+    volFt3: 559,
+    volM3: 15.8
+  },
+  '20': {
+    id: '20',
+    label: "20 Pies",
+    subtitle: "19.3' × 7.7' × 7.8' (1,160 ft³)",
+    L: 19.3,
+    W: 7.7,
+    H: 7.8,
+    volFt3: 1160,
+    volM3: 33.1
+  },
+  '40': {
+    id: '40',
+    label: "40 Pies (HC)",
+    subtitle: "39.5' × 7.7' × 8.8' (2,676 ft³)",
+    L: 39.5,
+    W: 7.7,
+    H: 8.8,
+    volFt3: 2676,
+    volM3: 76.0
+  }
+};
+
+// Catálogo realista de artículos del hogar (Largo × Ancho × Alto en pies)
+const CATALOG_CATEGORIES = [
+  { id: 'all', label: 'Todos', icon: '📦' },
+  { id: 'electro', label: 'Electrodomésticos', icon: '❄️' },
+  { id: 'camas', label: 'Camas', icon: '🛏️' },
+  { id: 'muebles', label: 'Sofás y Muebles', icon: '🛋️' },
+  { id: 'tv', label: 'TVs', icon: '📺' },
+  { id: 'cajas', label: 'Cajas y Barriles', icon: '📦' },
+  { id: 'otros', label: 'Bicis y Otros', icon: '🚲' }
+];
+
+const CATALOG_ITEMS = [
+  // Electrodomésticos
+  { id: 'refri_sencillo', cat: 'electro', name: 'Refrigerador Sencillo', icon: '🧊', L: 2.5, W: 2.5, H: 5.5, color: '#38bdf8', canStand: false, sturdyTop: true },
+  { id: 'refri_doble', cat: 'electro', name: 'Refrigerador Doble Puerta', icon: '❄️', L: 3.0, W: 2.8, H: 6.0, color: '#0284c7', canStand: false, sturdyTop: true },
+  { id: 'refri_mini', cat: 'electro', name: 'Mini Refrigerador', icon: '🧊', L: 1.8, W: 1.8, H: 2.8, color: '#7dd3fc', canStand: false, sturdyTop: true },
+  { id: 'cocina_30', cat: 'electro', name: 'Cocina / Estufa (30")', icon: '🔥', L: 2.5, W: 2.3, H: 3.0, color: '#fb923c', canStand: false, sturdyTop: true },
+  { id: 'cocina_36', cat: 'electro', name: 'Cocina Grande (36")', icon: '🔥', L: 3.0, W: 2.5, H: 3.0, color: '#ea580c', canStand: false, sturdyTop: true },
+  { id: 'lavadora', cat: 'electro', name: 'Lavadora', icon: '🌀', L: 2.3, W: 2.3, H: 3.3, color: '#60a5fa', canStand: false, sturdyTop: true },
+  { id: 'secadora', cat: 'electro', name: 'Secadora', icon: '💨', L: 2.3, W: 2.3, H: 3.3, color: '#93c5fd', canStand: false, sturdyTop: true },
+  { id: 'microondas', cat: 'electro', name: 'Microondas (caja)', icon: '📟', L: 1.8, W: 1.4, H: 1.2, color: '#a78bfa', canStand: false, sturdyTop: true },
+  { id: 'licuadora', cat: 'electro', name: 'Licuadora / Pequeño Electro.', icon: '🥤', L: 1.1, W: 1.0, H: 1.3, color: '#c4b5fd', canStand: false, sturdyTop: true },
+  { id: 'ac_split', cat: 'electro', name: 'Aire Acondicionado', icon: '🌬️', L: 2.8, W: 1.5, H: 1.8, color: '#67e8f9', canStand: false, sturdyTop: true },
+
+  // Camas (pueden ponerse verticales contra la pared!)
+  { id: 'cama_twin', cat: 'camas', name: 'Cama Twin / Individual', icon: '🛏️', L: 6.3, W: 3.2, H: 1.6, color: '#818cf8', canStand: true, sturdyTop: true },
+  { id: 'cama_full', cat: 'camas', name: 'Cama Full / Matrimonial', icon: '🛏️', L: 6.3, W: 4.5, H: 1.6, color: '#6366f1', canStand: true, sturdyTop: true },
+  { id: 'cama_queen', cat: 'camas', name: 'Cama Queen', icon: '🛏️', L: 6.7, W: 5.0, H: 1.6, color: '#4f46e5', canStand: true, sturdyTop: true },
+  { id: 'cama_king', cat: 'camas', name: 'Cama King', icon: '👑', L: 6.7, W: 6.3, H: 1.6, color: '#4338ca', canStand: true, sturdyTop: true },
+  { id: 'comoda', cat: 'camas', name: 'Cómoda / Gavetero', icon: '🗄️', L: 4.0, W: 1.8, H: 3.0, color: '#b45309', canStand: false, sturdyTop: true },
+  { id: 'mesa_noche', cat: 'camas', name: 'Mesa de Noche', icon: '🪑', L: 1.8, W: 1.6, H: 2.0, color: '#d97706', canStand: false, sturdyTop: true },
+
+  // Sofás y Muebles (vertical u horizontal!)
+  { id: 'sofa_3', cat: 'muebles', name: 'Sofá 3 Plazas', icon: '🛋️', L: 7.2, W: 3.0, H: 2.8, color: '#10b981', canStand: true, sturdyTop: false },
+  { id: 'sofa_2', cat: 'muebles', name: 'Sofá 2 Plazas (Loveseat)', icon: '🛋️', L: 5.2, W: 3.0, H: 2.8, color: '#059669', canStand: true, sturdyTop: false },
+  { id: 'sillon', cat: 'muebles', name: 'Sillón Individual / Reclinable', icon: '💺', L: 3.2, W: 3.0, H: 3.2, color: '#34d399', canStand: true, sturdyTop: false },
+  { id: 'mesa_comedor', cat: 'muebles', name: 'Mesa Comedor (6 pers.)', icon: '🍽️', L: 6.0, W: 3.3, H: 2.5, color: '#92400e', canStand: true, sturdyTop: true },
+  { id: 'silla_comedor', cat: 'muebles', name: 'Silla de Comedor', icon: '🪑', L: 1.6, W: 1.6, H: 3.0, color: '#b45309', canStand: false, sturdyTop: false },
+  { id: 'mueble_tv', cat: 'muebles', name: 'Mueble de TV / Consola', icon: '🪵', L: 5.0, W: 1.6, H: 2.2, color: '#78350f', canStand: true, sturdyTop: true },
+
+  // Televisores
+  { id: 'tv_43', cat: 'tv', name: 'TV 32" – 43" (caja)', icon: '📺', L: 3.5, W: 0.6, H: 2.3, color: '#334155', canStand: false, sturdyTop: false },
+  { id: 'tv_55', cat: 'tv', name: 'TV 50" – 55" (caja)', icon: '📺', L: 4.5, W: 0.7, H: 2.8, color: '#1e293b', canStand: false, sturdyTop: false },
+  { id: 'tv_75', cat: 'tv', name: 'TV 65" – 75" (caja)', icon: '📺', L: 5.8, W: 0.8, H: 3.5, color: '#0f172a', canStand: false, sturdyTop: false },
+  { id: 'tv_85', cat: 'tv', name: 'TV 85" (caja)', icon: '🖥️', L: 6.8, W: 0.9, H: 4.0, color: '#020617', canStand: false, sturdyTop: false },
+
+  // Cajas y Barriles
+  { id: 'caja_s', cat: 'cajas', name: 'Caja Pequeña (16×12×12")', icon: '📦', L: 1.3, W: 1.0, H: 1.0, color: '#f59e0b', canStand: false, sturdyTop: true },
+  { id: 'caja_m', cat: 'cajas', name: 'Caja Mediana (18×18×16")', icon: '📦', L: 1.5, W: 1.5, H: 1.3, color: '#d97706', canStand: false, sturdyTop: true },
+  { id: 'caja_l', cat: 'cajas', name: 'Caja Grande (24×18×18")', icon: '📦', L: 2.0, W: 1.5, H: 1.5, color: '#b45309', canStand: false, sturdyTop: true },
+  { id: 'caja_xl', cat: 'cajas', name: 'Caja XL / Ropa (24×20×24")', icon: '🧳', L: 2.0, W: 1.7, H: 2.0, color: '#92400e', canStand: false, sturdyTop: true },
+  { id: 'barril', cat: 'cajas', name: 'Barril / Tanque (55 gal)', icon: '🛢️', L: 2.0, W: 2.0, H: 3.0, color: '#2563eb', canStand: false, sturdyTop: true },
+
+  // Bicicletas y Otros
+  { id: 'bici_adulto', cat: 'otros', name: 'Bicicleta Adulto', icon: '🚲', L: 5.8, W: 1.8, H: 3.4, color: '#ef4444', canStand: true, sturdyTop: false },
+  { id: 'bici_nino', cat: 'otros', name: 'Bicicleta Niño', icon: '🚲', L: 4.0, W: 1.5, H: 2.5, color: '#f87171', canStand: true, sturdyTop: false },
+  { id: 'herramientas', cat: 'otros', name: 'Caja de Herramientas', icon: '🧰', L: 2.5, W: 1.5, H: 2.8, color: '#dc2626', canStand: false, sturdyTop: true },
+  { id: 'parrilla', cat: 'otros', name: 'Parrilla / Asador', icon: '🍖', L: 4.0, W: 2.0, H: 3.6, color: '#475569', canStand: false, sturdyTop: false }
+];
+
+const EPS = 0.001;
+
+// Dimensiones efectivas según rotación en piso (rot90) y orientación vertical (vertical)
+function getDims(item) {
+  let l = item.L;
+  let w = item.W;
+  let h = item.H;
+  if (item.vertical) {
+    // Parar verticalmente: intercambia Largo (L) y Alto (H)
+    const tmp = l;
+    l = h;
+    h = tmp;
+  }
+  if (item.rot90) {
+    const tmp = l;
+    l = w;
+    w = tmp;
+  }
+  return { l, w, h };
+}
+
+function boxesOverlap2D(ax, ay, al, aw, bx, by, bl, bw) {
+  return ax < bx + bl - EPS && ax + al > bx + EPS && ay < by + bw - EPS && ay + aw > by + EPS;
+}
+
+function boxesOverlap3D(a, ad, b, bd) {
+  return (
+    a.x < b.x + bd.l - EPS && a.x + ad.l > b.x + EPS &&
+    a.y < b.y + bd.w - EPS && a.y + ad.w > b.y + EPS &&
+    a.z < b.z + bd.h - EPS && a.z + ad.h > b.z + EPS
+  );
+}
+
+// Calcula la altura Z de soporte en (x, y) para colocar un objeto encima de otros sin colisionar
+function findSupportZ(x, y, dims, existingItems, ignoreUid, containerH) {
+  let supportZ = 0;
+  for (const other of existingItems) {
+    if (other.uid === ignoreUid) continue;
+    const od = getDims(other);
+    if (boxesOverlap2D(x, y, dims.l, dims.w, other.x, other.y, od.l, od.w)) {
+      const topZ = other.z + od.h;
+      if (topZ > supportZ) supportZ = topZ;
+    }
+  }
+  if (supportZ + dims.h > containerH + EPS) return null;
+  // Verificar que no choque con nada arriba
+  const candidate = { x, y, z: supportZ };
+  for (const other of existingItems) {
+    if (other.uid === ignoreUid) continue;
+    const od = getDims(other);
+    if (boxesOverlap3D(candidate, dims, other, od)) return null;
+  }
+  return Number(supportZ.toFixed(2));
+}
+
+// Encuentra la mejor posición libre (x, y, z) dentro del contenedor (preferencia: fondo primero, luego piso, luego apilado)
+function findBestSpot(item, existingItems, container, ignoreUid = null) {
+  const dims = getDims(item);
+  if (dims.l > container.L + EPS || dims.w > container.W + EPS || dims.h > container.H + EPS) {
+    return null;
+  }
+
+  const xSet = new Set([0]);
+  const ySet = new Set([0]);
+  for (const other of existingItems) {
+    if (other.uid === ignoreUid) continue;
+    const od = getDims(other);
+    if (other.x + od.l <= container.L - dims.l + EPS) xSet.add(Number((other.x + od.l).toFixed(2)));
+    if (other.x <= container.L - dims.l + EPS) xSet.add(Number(other.x.toFixed(2)));
+    if (other.y + od.w <= container.W - dims.w + EPS) ySet.add(Number((other.y + od.w).toFixed(2)));
+    if (other.y <= container.W - dims.w + EPS) ySet.add(Number(other.y.toFixed(2)));
+  }
+
+  // También agregar una cuadrícula fina de respaldo cada 0.5 ft si hace falta
+  for (let gx = 0; gx <= container.L - dims.l + EPS; gx += 1.0) xSet.add(Number(gx.toFixed(2)));
+  for (let gy = 0; gy <= container.W - dims.w + EPS; gy += 0.8) ySet.add(Number(gy.toFixed(2)));
+
+  const xs = Array.from(xSet).filter((v) => v >= -EPS && v <= container.L - dims.l + EPS).sort((a, b) => a - b);
+  const ys = Array.from(ySet).filter((v) => v >= -EPS && v <= container.W - dims.w + EPS).sort((a, b) => a - b);
+
+  let best = null;
+  for (const x of xs) {
+    for (const y of ys) {
+      const z = findSupportZ(x, y, dims, existingItems, ignoreUid, container.H);
+      if (z === null) continue;
+      // Score: priorizar fondo del contenedor (x pequeño), luego piso o apilado compacto
+      const score = x * 10 + z * 1.6 + y * 0.4;
+      if (!best || score < best.score) {
+        best = { x, y, z, score };
+      }
+    }
+  }
+  return best ? { x: best.x, y: best.y, z: best.z } : null;
+}
+
+// Re-empaca todos los artículos inteligentemente (más grandes abajo, cajas arriba)
+function autoPackAll(items, container) {
+  const sorted = [...items].sort((a, b) => {
+    const da = getDims(a);
+    const db = getDims(b);
+    const volA = da.l * da.w * da.h;
+    const volB = db.l * db.w * db.h;
+    if (a.sturdyTop !== b.sturdyTop) return a.sturdyTop ? -1 : 1;
+    return volB - volA;
+  });
+
+  const placed = [];
+  const overflow = [];
+
+  for (const raw of sorted) {
+    // Intentar orientación actual, luego rotado 90°
+    let spot = findBestSpot(raw, placed, container);
+    let chosen = raw;
+    if (!spot) {
+      const rotated = { ...raw, rot90: !raw.rot90 };
+      spot = findBestSpot(rotated, placed, container);
+      if (spot) chosen = rotated;
+    }
+    if (spot) {
+      placed.push({ ...chosen, x: spot.x, y: spot.y, z: spot.z });
+    } else {
+      overflow.push(raw);
+    }
+  }
+  return { placed, overflow };
+}
+
+// Utilidad para oscurecer/aclarar color hex en caras 3D
+function shadeHex(hex, percent) {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, Math.max(0, (num >> 16) + percent));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00ff) + percent));
+  const b = Math.min(255, Math.max(0, (num & 0x0000ff) + percent));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateToContenedor, isLightMode }) {
+  const [containerSize, setContainerSize] = useState('20');
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [viewMode, setViewMode] = useState('3d'); // '3d' | 'top' | 'side'
+  const [items, setItems] = useState([]);
+  const [overflowItems, setOverflowItems] = useState([]);
+  const [selectedUid, setSelectedUid] = useState(null);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
+
+  // Dragging state en Vista Planta (2D Top)
+  const topSvgRef = useRef(null);
+  const [dragState, setDragState] = useState(null);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const container = CONTAINERS[containerSize];
+
+  const notify = (msg) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg((prev) => (prev === msg ? '' : prev)), 3600);
+  };
+
+  // Cambiar tamaño de contenedor y re-empacar automáticamente
+  const handleContainerChange = (newSize) => {
+    setContainerSize(newSize);
+    const nextCont = CONTAINERS[newSize];
+    const allCurrent = [...items, ...overflowItems];
+    if (allCurrent.length === 0) return;
+    const { placed, overflow } = autoPackAll(allCurrent, nextCont);
+    setItems(placed);
+    setOverflowItems(overflow);
+    if (overflow.length > 0) {
+      notify(`⚠ ${overflow.length} artículo(s) no cupieron en ${nextCont.label}.`);
+    } else {
+      notify(`✓ Todos los artículos acomodados en ${nextCont.label}.`);
+    }
+  };
+
+  // Agregar artículo del catálogo
+  const handleAddItem = (catalogItem) => {
+    const baseItem = {
+      ...catalogItem,
+      uid: `${catalogItem.id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      rot90: false,
+      vertical: false
+    };
+    let spot = findBestSpot(baseItem, items, container);
+    let finalItem = baseItem;
+    if (!spot) {
+      const rotItem = { ...baseItem, rot90: true };
+      spot = findBestSpot(rotItem, items, container);
+      if (spot) finalItem = rotItem;
+    }
+    if (!spot && baseItem.canStand) {
+      const vertItem = { ...baseItem, vertical: true };
+      spot = findBestSpot(vertItem, items, container);
+      if (spot) finalItem = vertItem;
+    }
+    if (spot) {
+      const placedItem = { ...finalItem, x: spot.x, y: spot.y, z: spot.z };
+      setItems((prev) => [...prev, placedItem]);
+      setSelectedUid(placedItem.uid);
+      notify(`+ ${catalogItem.name} agregado${spot.z > 0 ? ' (apilado)' : ''}.`);
+    } else {
+      setOverflowItems((prev) => [...prev, baseItem]);
+      notify(`⚠ No hay espacio libre para ${catalogItem.name} en ${container.label}. Prueba "Auto-Organizar" o cambia a un contenedor más grande.`);
+    }
+  };
+
+  // Cargar un ejemplo prearmado de mudanza típica
+  const handleLoadPreset = () => {
+    const presetIds = [
+      'refri_doble', 'cocina_30', 'lavadora', 'secadora',
+      'cama_queen', 'cama_twin', 'sofa_3', 'sofa_2',
+      'mesa_comedor', 'tv_65', 'microondas', 'licuadora',
+      'bici_adulto', 'caja_xl', 'caja_xl', 'caja_l', 'caja_l', 'caja_l', 'caja_m', 'caja_m', 'barril'
+    ];
+    const presetItems = presetIds
+      .map((id, idx) => {
+        const found = CATALOG_ITEMS.find((c) => c.id === id);
+        if (!found) return null;
+        return {
+          ...found,
+          uid: `preset_${id}_${idx}_${Date.now()}`,
+          rot90: false,
+          vertical: id === 'sofa_3' || id === 'cama_queen'
+        };
+      })
+      .filter(Boolean);
+
+    const { placed, overflow } = autoPackAll(presetItems, container);
+    setItems(placed);
+    setOverflowItems(overflow);
+    setSelectedUid(placed[0]?.uid || null);
+    notify(`✨ Mudanza de ejemplo cargada (${placed.length} artículos en ${container.label}).`);
+  };
+
+  const handleAutoOrganize = () => {
+    const allCurrent = [...items, ...overflowItems];
+    if (allCurrent.length === 0) return;
+    const { placed, overflow } = autoPackAll(allCurrent, container);
+    setItems(placed);
+    setOverflowItems(overflow);
+    if (overflow.length === 0) {
+      notify(`✨ Espacio optimizado: los ${placed.length} artículos caben perfectamente.`);
+    } else {
+      notify(`⚠ Se acomodaron ${placed.length}, pero ${overflow.length} no caben en ${container.label}.`);
+    }
+  };
+
+  const handleClearAll = () => {
+    setItems([]);
+    setOverflowItems([]);
+    setSelectedUid(null);
+    notify('Contenedor vaciado.');
+  };
+
+  const selectedItem = useMemo(
+    () => items.find((it) => it.uid === selectedUid) || null,
+    [items, selectedUid]
+  );
+
+  // Rotar 90° en piso
+  const handleRotateSelected = () => {
+    if (!selectedItem) return;
+    const toggled = { ...selectedItem, rot90: !selectedItem.rot90 };
+    const td = getDims(toggled);
+    const nx = Math.min(Math.max(0, selectedItem.x), Math.max(0, container.L - td.l));
+    const ny = Math.min(Math.max(0, selectedItem.y), Math.max(0, container.W - td.w));
+    const zHere = findSupportZ(nx, ny, td, items, selectedItem.uid, container.H);
+    if (zHere !== null) {
+      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, x: nx, y: ny, z: zHere } : it)));
+      return;
+    }
+    const alt = findBestSpot(toggled, items, container, selectedItem.uid);
+    if (alt) {
+      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, ...alt } : it)));
+    } else {
+      notify('⚠ No cabe rotado en este espacio.');
+    }
+  };
+
+  // Parar vertical / acostar horizontal (sofás, camas, bicis, etc.)
+  const handleToggleVerticalSelected = () => {
+    if (!selectedItem) return;
+    const toggled = { ...selectedItem, vertical: !selectedItem.vertical };
+    const td = getDims(toggled);
+    if (td.h > container.H + EPS) {
+      notify(`⚠ En posición vertical mide ${td.h.toFixed(1)}' de alto y supera el techo (${container.H}').`);
+      return;
+    }
+    const nx = Math.min(Math.max(0, selectedItem.x), Math.max(0, container.L - td.l));
+    const ny = Math.min(Math.max(0, selectedItem.y), Math.max(0, container.W - td.w));
+    const zHere = findSupportZ(nx, ny, td, items, selectedItem.uid, container.H);
+    if (zHere !== null) {
+      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, x: nx, y: ny, z: zHere } : it)));
+      notify(toggled.vertical ? `⬆️ ${selectedItem.name} puesto VERTICAL.` : `⬇️ ${selectedItem.name} puesto HORIZONTAL.`);
+      return;
+    }
+    const alt = findBestSpot(toggled, items, container, selectedItem.uid);
+    if (alt) {
+      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, ...alt } : it)));
+      notify(toggled.vertical ? `⬆️ ${selectedItem.name} puesto VERTICAL.` : `⬇️ ${selectedItem.name} puesto HORIZONTAL.`);
+    } else {
+      notify('⚠ No hay espacio libre para cambiar su orientación.');
+    }
+  };
+
+  const handleDuplicateSelected = () => {
+    if (!selectedItem) return;
+    const orig = CATALOG_ITEMS.find((c) => c.id === selectedItem.id) || selectedItem;
+    handleAddItem(orig);
+  };
+
+  const handleDeleteSelected = () => {
+    if (!selectedItem) return;
+    setItems((prev) => prev.filter((it) => it.uid !== selectedItem.uid));
+    setSelectedUid(null);
+  };
+
+  // Mover con flechas o botones paso a paso
+  const nudgeSelected = (dx, dy) => {
+    if (!selectedItem) return;
+    const d = getDims(selectedItem);
+    const nx = Number(Math.min(Math.max(0, selectedItem.x + dx), Math.max(0, container.L - d.l)).toFixed(2));
+    const ny = Number(Math.min(Math.max(0, selectedItem.y + dy), Math.max(0, container.W - d.w)).toFixed(2));
+    const nz = findSupportZ(nx, ny, d, items, selectedItem.uid, container.H);
+    if (nz !== null) {
+      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...it, x: nx, y: ny, z: nz } : it)));
+    }
+  };
+
+  // Drag & drop en Vista Planta (2D Top)
+  const getTopCoords = (clientX, clientY) => {
+    const svg = topSvgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    const padL = 40;
+    const padT = 36;
+    const vbW = 760;
+    const vbH = 300;
+    const innerW = vbW - padL - 24;
+    const innerH = vbH - padT - 34;
+    const sx = ((clientX - rect.left) / rect.width) * vbW;
+    const sy = ((clientY - rect.top) / rect.height) * vbH;
+    const fx = ((sx - padL) / innerW) * container.L;
+    const fy = ((sy - padT) / innerH) * container.W;
+    return { fx, fy };
+  };
+
+  const handleTopPointerDown = (e, item) => {
+    e.stopPropagation();
+    setSelectedUid(item.uid);
+    const pt = getTopCoords(e.clientX, e.clientY);
+    if (!pt) return;
+    setDragState({ uid: item.uid, offX: pt.fx - item.x, offY: pt.fy - item.y });
+  };
+
+  const handleTopPointerMove = (e) => {
+    if (!dragState) return;
+    const pt = getTopCoords(e.clientX, e.clientY);
+    if (!pt) return;
+    const moving = items.find((it) => it.uid === dragState.uid);
+    if (!moving) return;
+    const d = getDims(moving);
+    const rawX = pt.fx - dragState.offX;
+    const rawY = pt.fy - dragState.offY;
+    const nx = Number(Math.min(Math.max(0, Math.round(rawX * 4) / 4), Math.max(0, container.L - d.l)).toFixed(2));
+    const ny = Number(Math.min(Math.max(0, Math.round(rawY * 4) / 4), Math.max(0, container.W - d.w)).toFixed(2));
+    const nz = findSupportZ(nx, ny, d, items, moving.uid, container.H);
+    if (nz !== null) {
+      setItems((prev) => prev.map((it) => (it.uid === moving.uid ? { ...it, x: nx, y: ny, z: nz } : it)));
+    }
+  };
+
+  const handleTopPointerUp = () => {
+    if (dragState) setDragState(null);
+  };
+
+  // Métricas en vivo
+  const stats = useMemo(() => {
+    let usedVolFt3 = 0;
+    let maxUsedLength = 0;
+    for (const it of items) {
+      const d = getDims(it);
+      usedVolFt3 += d.l * d.w * d.h;
+      if (it.x + d.l > maxUsedLength) maxUsedLength = it.x + d.l;
+    }
+    const totalVolFt3 = container.L * container.W * container.H;
+    const pctVol = Math.min(100, (usedVolFt3 / totalVolFt3) * 100);
+    const pctLen = Math.min(100, (maxUsedLength / container.L) * 100);
+    return {
+      usedVolFt3: Number(usedVolFt3.toFixed(1)),
+      freeVolFt3: Number(Math.max(0, totalVolFt3 - usedVolFt3).toFixed(1)),
+      usedVolM3: Number((usedVolFt3 * 0.0283168).toFixed(1)),
+      pctVol: Number(pctVol.toFixed(1)),
+      maxUsedLength: Number(maxUsedLength.toFixed(1)),
+      pctLen: Number(pctLen.toFixed(1))
+    };
+  }, [items, container]);
+
+  const filteredCatalog = useMemo(
+    () => (activeCategory === 'all' ? CATALOG_ITEMS : CATALOG_ITEMS.filter((c) => c.cat === activeCategory)),
+    [activeCategory]
+  );
+
+  // =========================================================================
+  // RENDERIZADOR 3D ISOMÉTRICO (SVG)
+  // =========================================================================
+  const render3DView = () => {
+    const W_SVG = 860;
+    const H_SVG = 470;
+    // Escala dinámica para que 10', 20' y 40' llenen bien el lienzo
+    const scale = containerSize === '40' ? 14.5 : (containerSize === '20' ? 24.5 : 34);
+    const cosA = 0.86;
+    const sinA = 0.42;
+
+    // Proyección isométrica: x va hacia abajo-derecha, y va hacia abajo-izquierda, z va hacia arriba
+    const proj = (x, y, z) => {
+      const isoX = (x - y * 1.15) * cosA * scale;
+      const isoY = (x * 0.55 + y * 0.72) * sinA * scale - z * scale * 0.92;
+      return [isoX, isoY];
+    };
+
+    // Calcular centro del contenedor para centrarlo en el SVG
+    const corners = [
+      proj(0, 0, 0),
+      proj(container.L, 0, 0),
+      proj(0, container.W, 0),
+      proj(container.L, container.W, 0),
+      proj(0, 0, container.H),
+      proj(container.L, container.W, container.H)
+    ];
+    const minX = Math.min(...corners.map((c) => c[0]));
+    const maxX = Math.max(...corners.map((c) => c[0]));
+    const minY = Math.min(...corners.map((c) => c[1]));
+    const maxY = Math.max(...corners.map((c) => c[1]));
+    const ox = (W_SVG - (maxX - minX)) / 2 - minX;
+    const oy = (H_SVG - (maxY - minY)) / 2 - minY + 10;
+
+    const p = (x, y, z) => {
+      const [ix, iy] = proj(x, y, z);
+      return `${(ix + ox).toFixed(1)},${(iy + oy).toFixed(1)}`;
+    };
+
+    // Ordenar artículos con Painter's algorithm (atrás -> adelante, abajo -> arriba)
+    const sortedItems = [...items].sort((a, b) => {
+      const da = getDims(a);
+      const db = getDims(b);
+      if (Math.abs(a.z - b.z) > 0.05) return a.z - b.z;
+      return (a.x + a.y + (da.l + da.w) * 0.25) - (b.x + b.y + (db.l + db.w) * 0.25);
+    });
+
+    const floorPts = `${p(0, 0, 0)} ${p(container.L, 0, 0)} ${p(container.L, container.W, 0)} ${p(0, container.W, 0)}`;
+    const backWallPts = `${p(0, 0, 0)} ${p(0, container.W, 0)} ${p(0, container.W, container.H)} ${p(0, 0, container.H)}`;
+    const leftWallPts = `${p(0, 0, 0)} ${p(container.L, 0, 0)} ${p(container.L, 0, container.H)} ${p(0, 0, container.H)}`;
+
+    // Líneas de cuadrícula en el piso cada 2 pies
+    const gridLines = [];
+    for (let gx = 2; gx < container.L; gx += 2) {
+      gridLines.push({ a: p(gx, 0, 0), b: p(gx, container.W, 0) });
+    }
+    for (let gy = 2; gy < container.W; gy += 2) {
+      gridLines.push({ a: p(0, gy, 0), b: p(container.L, gy, 0) });
+    }
+
+    return (
+      <svg
+        viewBox={`0 0 ${W_SVG} ${H_SVG}`}
+        style={{ width: '100%', height: '100%', maxHeight: '470px', display: 'block', userSelect: 'none' }}
+        onClick={() => setSelectedUid(null)}
+      >
+        <defs>
+          <linearGradient id="contFloor" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#e2e8f0" />
+            <stop offset="100%" stopColor="#cbd5e1" />
+          </linearGradient>
+          <linearGradient id="contWallBack" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#1e3a8a" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0.34" />
+          </linearGradient>
+          <linearGradient id="contWallSide" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.08" />
+          </linearGradient>
+        </defs>
+
+        {/* Paredes traseras y piso del contenedor */}
+        <polygon points={backWallPts} fill="url(#contWallBack)" stroke="#1e3a8a" strokeWidth="1.4" />
+        <polygon points={leftWallPts} fill="url(#contWallSide)" stroke="#1e3a8a" strokeWidth="1.4" />
+        <polygon points={floorPts} fill="url(#contFloor)" stroke="#1e293b" strokeWidth="1.8" />
+
+        {/* Cuadrícula en pies */}
+        {gridLines.map((ln, idx) => (
+          <line
+            key={idx}
+            x1={ln.a.split(',')[0]}
+            y1={ln.a.split(',')[1]}
+            x2={ln.b.split(',')[0]}
+            y2={ln.b.split(',')[1]}
+            stroke="#94a3b8"
+            strokeOpacity="0.45"
+            strokeWidth="0.8"
+            strokeDasharray="3 3"
+          />
+        ))}
+
+        {/* Etiqueta FONDO y PUERTAS */}
+        <text
+          x={Number(p(0, container.W / 2, container.H + 0.5).split(',')[0])}
+          y={Number(p(0, container.W / 2, container.H + 0.5).split(',')[1])}
+          textAnchor="middle"
+          fontSize="11"
+          fontWeight="800"
+          fill="#1e3a8a"
+        >
+          FONDO ({container.W}' ancho × {container.H}' alto)
+        </text>
+        <text
+          x={Number(p(container.L + 0.6, container.W / 2, 0).split(',')[0])}
+          y={Number(p(container.L + 0.6, container.W / 2, 0).split(',')[1]) + 14}
+          textAnchor="middle"
+          fontSize="11"
+          fontWeight="800"
+          fill="#0f766e"
+        >
+          🚪 PUERTAS ({container.L}' largo)
+        </text>
+
+        {/* Objetos 3D apilados */}
+        {sortedItems.map((it) => {
+          const d = getDims(it);
+          const isSel = it.uid === selectedUid;
+          const topFace = `${p(it.x, it.y, it.z + d.h)} ${p(it.x + d.l, it.y, it.z + d.h)} ${p(it.x + d.l, it.y + d.w, it.z + d.h)} ${p(it.x, it.y + d.w, it.z + d.h)}`;
+          const rightFace = `${p(it.x + d.l, it.y, it.z)} ${p(it.x + d.l, it.y + d.w, it.z)} ${p(it.x + d.l, it.y + d.w, it.z + d.h)} ${p(it.x + d.l, it.y, it.z + d.h)}`;
+          const frontFace = `${p(it.x, it.y + d.w, it.z)} ${p(it.x + d.l, it.y + d.w, it.z)} ${p(it.x + d.l, it.y + d.w, it.z + d.h)} ${p(it.x, it.y + d.w, it.z + d.h)}`;
+
+          const [cx, cy] = proj(it.x + d.l / 2, it.y + d.w / 2, it.z + d.h);
+
+          return (
+            <g
+              key={it.uid}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedUid(it.uid);
+              }}
+              style={{ cursor: 'pointer' }}
+            >
+              <polygon
+                points={frontFace}
+                fill={shadeHex(it.color, -18)}
+                stroke={isSel ? '#facc15' : '#0f172a'}
+                strokeWidth={isSel ? 2.4 : 0.9}
+              />
+              <polygon
+                points={rightFace}
+                fill={shadeHex(it.color, -36)}
+                stroke={isSel ? '#facc15' : '#0f172a'}
+                strokeWidth={isSel ? 2.4 : 0.9}
+              />
+              <polygon
+                points={topFace}
+                fill={shadeHex(it.color, 18)}
+                stroke={isSel ? '#facc15' : '#0f172a'}
+                strokeWidth={isSel ? 2.4 : 0.9}
+              />
+              <text
+                x={cx + ox}
+                y={cy + oy + 4}
+                textAnchor="middle"
+                fontSize={containerSize === '40' ? '11' : '14'}
+                style={{ pointerEvents: 'none' }}
+              >
+                {it.icon}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Marco frontal transparente del contenedor */}
+        <polyline
+          points={`${p(0, container.W, 0)} ${p(0, container.W, container.H)} ${p(container.L, container.W, container.H)} ${p(container.L, 0, container.H)}`}
+          fill="none"
+          stroke="#1e3a8a"
+          strokeWidth="1.3"
+          strokeDasharray="5 4"
+          strokeOpacity="0.6"
+          style={{ pointerEvents: 'none' }}
+        />
+        <line
+          x1={p(container.L, container.W, 0).split(',')[0]}
+          y1={p(container.L, container.W, 0).split(',')[1]}
+          x2={p(container.L, container.W, container.H).split(',')[0]}
+          y2={p(container.L, container.W, container.H).split(',')[1]}
+          stroke="#1e3a8a"
+          strokeWidth="1.3"
+          strokeDasharray="5 4"
+          strokeOpacity="0.6"
+          style={{ pointerEvents: 'none' }}
+        />
+        <line
+          x1={p(container.L, 0, 0).split(',')[0]}
+          y1={p(container.L, 0, 0).split(',')[1]}
+          x2={p(container.L, 0, container.H).split(',')[0]}
+          y2={p(container.L, 0, container.H).split(',')[1]}
+          stroke="#1e3a8a"
+          strokeWidth="1.3"
+          strokeDasharray="5 4"
+          strokeOpacity="0.6"
+          style={{ pointerEvents: 'none' }}
+        />
+      </svg>
+    );
+  };
+
+  // =========================================================================
+  // RENDERIZADOR VISTA PLANTA (2D ARRIBA CON DRAG & DROP + APILADO AUTOMÁTICO)
+  // =========================================================================
+  const renderTopView = () => {
+    const vbW = 760;
+    const vbH = 300;
+    const padL = 40;
+    const padT = 36;
+    const innerW = vbW - padL - 24;
+    const innerH = vbH - padT - 34;
+
+    const sx = (ftX) => padL + (ftX / container.L) * innerW;
+    const sy = (ftY) => padT + (ftY / container.W) * innerH;
+    const sw = (ftL) => (ftL / container.L) * innerW;
+    const sh = (ftW) => (ftW / container.W) * innerH;
+
+    const sortedByZ = [...items].sort((a, b) => a.z - b.z);
+    const stepX = containerSize === '40' ? 5 : 2;
+    const ticksX = [];
+    for (let t = 0; t <= container.L; t += stepX) ticksX.push(t);
+
+    return (
+      <div style={{ width: '100%' }}>
+        <div style={{ fontSize: '0.76rem', color: '#64748b', marginBottom: '0.4rem', textAlign: 'center', fontWeight: 600 }}>
+          ✋ Arrastra cualquier objeto para moverlo. Si lo colocas sobre otro resistente, <strong>se apila automáticamente encima</strong>.
+        </div>
+        <svg
+          ref={topSvgRef}
+          viewBox={`0 0 ${vbW} ${vbH}`}
+          style={{ width: '100%', height: 'auto', maxHeight: '340px', display: 'block', touchAction: 'none', userSelect: 'none' }}
+          onPointerMove={handleTopPointerMove}
+          onPointerUp={handleTopPointerUp}
+          onPointerLeave={handleTopPointerUp}
+          onClick={() => setSelectedUid(null)}
+        >
+          {/* Contenedor base */}
+          <rect x={padL} y={padT} width={innerW} height={innerH} rx="6" fill="#f1f5f9" stroke="#0f172a" strokeWidth="2.5" />
+
+          {/* Regla superior en pies */}
+          {ticksX.map((t) => (
+            <g key={t}>
+              <line x1={sx(t)} y1={padT} x2={sx(t)} y2={padT + innerH} stroke="#cbd5e1" strokeDasharray="3 3" />
+              <text x={sx(t)} y={padT - 10} textAnchor="middle" fontSize="10" fontWeight="700" fill="#475569">
+                {t}'
+              </text>
+            </g>
+          ))}
+
+          {/* Etiquetas Fondo y Puertas */}
+          <text x={padL - 8} y={padT + innerH / 2} textAnchor="end" fontSize="10" fontWeight="800" fill="#1e3a8a">
+            FONDO
+          </text>
+          <text x={padL + innerW + 6} y={padT + innerH / 2} textAnchor="start" fontSize="10" fontWeight="800" fill="#0f766e">
+            🚪
+          </text>
+
+          {/* Artículos arrastrables */}
+          {sortedByZ.map((it) => {
+            const d = getDims(it);
+            const isSel = it.uid === selectedUid;
+            const rx = sx(it.x);
+            const ry = sy(it.y);
+            const rw = sw(d.l);
+            const rh = sh(d.w);
+            return (
+              <g
+                key={it.uid}
+                onPointerDown={(e) => handleTopPointerDown(e, it)}
+                style={{ cursor: 'grab' }}
+              >
+                <rect
+                  x={rx + 1}
+                  y={ry + 1}
+                  width={Math.max(8, rw - 2)}
+                  height={Math.max(8, rh - 2)}
+                  rx="4"
+                  fill={it.color}
+                  fillOpacity={it.z > 0 ? 0.92 : 0.84}
+                  stroke={isSel ? '#facc15' : '#0f172a'}
+                  strokeWidth={isSel ? 3 : 1.2}
+                />
+                <text
+                  x={rx + rw / 2}
+                  y={ry + rh / 2 + 4}
+                  textAnchor="middle"
+                  fontSize={rw < 26 ? '10' : '14'}
+                  style={{ pointerEvents: 'none' }}
+                >
+                  {it.icon}
+                </text>
+                {it.z > 0.1 && (
+                  <g style={{ pointerEvents: 'none' }}>
+                    <rect x={rx + 3} y={ry + 3} width="26" height="12" rx="3" fill="#0f172a" fillOpacity="0.82" />
+                    <text x={rx + 16} y={ry + 12} textAnchor="middle" fontSize="8" fontWeight="800" fill="#fde047">
+                      ↑{it.z.toFixed(1)}'
+                    </text>
+                  </g>
+                )}
+                {it.vertical && (
+                  <text x={rx + rw - 6} y={ry + 12} textAnchor="end" fontSize="9" fontWeight="900" fill="#ffffff" style={{ pointerEvents: 'none' }}>
+                    V
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    );
+  };
+
+  // =========================================================================
+  // RENDERIZADOR VISTA LATERAL (PERFIL DE ALTURA Y APILAMIENTO)
+  // =========================================================================
+  const renderSideView = () => {
+    const vbW = 760;
+    const vbH = 290;
+    const padL = 44;
+    const padT = 30;
+    const innerW = vbW - padL - 24;
+    const innerH = vbH - padT - 36;
+
+    const sx = (ftX) => padL + (ftX / container.L) * innerW;
+    const sz = (ftZ) => padT + innerH - (ftZ / container.H) * innerH;
+    const sw = (ftL) => (ftL / container.L) * innerW;
+    const sh = (ftH) => (ftH / container.H) * innerH;
+
+    const sortedByY = [...items].sort((a, b) => a.y - b.y);
+
+    return (
+      <div style={{ width: '100%' }}>
+        <div style={{ fontSize: '0.76rem', color: '#64748b', marginBottom: '0.4rem', textAlign: 'center', fontWeight: 600 }}>
+          📐 Vista de perfil: revisa cuánto espacio vertical queda hasta el techo ({container.H} pies).
+        </div>
+        <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', height: 'auto', maxHeight: '320px', display: 'block', userSelect: 'none' }} onClick={() => setSelectedUid(null)}>
+          <rect x={padL} y={padT} width={innerW} height={innerH} rx="6" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+          {[2, 4, 6, 8].filter((h) => h <= container.H).map((h) => (
+            <g key={h}>
+              <line x1={padL} y1={sz(h)} x2={padL + innerW} y2={sz(h)} stroke="#cbd5e1" strokeDasharray="3 3" />
+              <text x={padL - 8} y={sz(h) + 3} textAnchor="end" fontSize="10" fontWeight="700" fill="#475569">
+                {h}'
+              </text>
+            </g>
+          ))}
+          <text x={padL + innerW / 2} y={padT - 10} textAnchor="middle" fontSize="10" fontWeight="800" fill="#1e3a8a">
+            TECHO ({container.H}' altura interior)
+          </text>
+          {sortedByY.map((it) => {
+            const d = getDims(it);
+            const isSel = it.uid === selectedUid;
+            const rx = sx(it.x);
+            const ry = sz(it.z + d.h);
+            const rw = sw(d.l);
+            const rh = sh(d.h);
+            return (
+              <g key={it.uid} onClick={(e) => { e.stopPropagation(); setSelectedUid(it.uid); }} style={{ cursor: 'pointer' }}>
+                <rect
+                  x={rx + 1}
+                  y={ry + 1}
+                  width={Math.max(8, rw - 2)}
+                  height={Math.max(8, rh - 2)}
+                  rx="4"
+                  fill={it.color}
+                  fillOpacity="0.82"
+                  stroke={isSel ? '#facc15' : '#0f172a'}
+                  strokeWidth={isSel ? 3 : 1.1}
+                />
+                <text x={rx + rw / 2} y={ry + rh / 2 + 4} textAnchor="middle" fontSize={rw < 26 ? '10' : '13'} style={{ pointerEvents: 'none' }}>
+                  {it.icon}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    );
+  };
+
+  const barColor = stats.pctVol > 92 ? '#ef4444' : (stats.pctVol > 75 ? '#f59e0b' : '#16a34a');
+
+  return (
+    <div style={{
+      minHeight: '100vh',
+      background: isLightMode ? '#f1f5f9' : '#0b1120',
+      color: isLightMode ? '#0f172a' : '#f8fafc',
+      fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
+      display: 'flex',
+      flexDirection: 'column'
+    }}>
+      {/* HEADER SUPERIOR */}
+      <header style={{
+        background: 'linear-gradient(135deg, #022054 0%, #0f3d7a 100%)',
+        color: '#ffffff',
+        padding: isMobile ? '0.65rem 0.85rem' : '0.75rem 1.5rem',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '0.65rem',
+        boxShadow: '0 4px 16px rgba(2, 32, 84, 0.25)',
+        position: 'sticky',
+        top: 0,
+        zIndex: 40
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <button
+            type="button"
+            onClick={onBackToLanding}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              background: '#f59e0b',
+              color: '#000000',
+              border: 'none',
+              borderRadius: '999px',
+              padding: '0.42rem 0.85rem',
+              fontWeight: 800,
+              fontSize: '0.8rem',
+              cursor: 'pointer'
+            }}
+          >
+            <ArrowLeft size={15} /> Inicio
+          </button>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: isMobile ? '0.96rem' : '1.12rem', fontWeight: 900 }}>
+              <Container size={20} color="#60a5fa" /> Simulador de Llenado de Contenedor
+            </div>
+            {!isMobile && (
+              <div style={{ fontSize: '0.74rem', color: '#bfdbfe' }}>
+                Arma tu mudanza, apila cajas, gira o para sofás/camas y calcula si necesitas 10', 20' o 40'
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={handleLoadPreset}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              background: 'rgba(255,255,255,0.14)',
+              color: '#ffffff',
+              border: '1px solid rgba(255,255,255,0.28)',
+              borderRadius: '8px',
+              padding: '0.42rem 0.75rem',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            <Sparkles size={14} /> Cargar Ejemplo
+          </button>
+          <button
+            type="button"
+            onClick={onNavigateToContenedor}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              background: '#16a34a',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '0.45rem 0.85rem',
+              fontSize: '0.8rem',
+              fontWeight: 800,
+              cursor: 'pointer'
+            }}
+          >
+            <Calculator size={14} /> Cotizar Contenedor {containerSize}' →
+          </button>
+        </div>
+      </header>
+
+      {/* CUERPO PRINCIPAL */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: isMobile ? '1fr' : '340px minmax(0, 1fr)',
+        gap: '1rem',
+        padding: isMobile ? '0.75rem' : '1rem 1.25rem',
+        flex: 1,
+        maxWidth: '1540px',
+        width: '100%',
+        margin: '0 auto',
+        boxSizing: 'border-box'
+      }}>
+        {/* PANEL IZQUIERDO: CATÁLOGO DE ARTÍCULOS */}
+        <aside style={{
+          background: isLightMode ? '#ffffff' : '#111827',
+          border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
+          borderRadius: '14px',
+          padding: '0.85rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.7rem',
+          maxHeight: isMobile ? 'none' : 'calc(100vh - 96px)',
+          overflow: 'hidden'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Box size={17} color="#2563eb" /> Catálogo de Objetos
+            </h2>
+            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>
+              Toca para agregar
+            </span>
+          </div>
+
+          {/* Categorías */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
+            {CATALOG_CATEGORIES.map((cat) => {
+              const active = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setActiveCategory(cat.id)}
+                  style={{
+                    padding: '0.32rem 0.55rem',
+                    borderRadius: '999px',
+                    border: active ? '1px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                    background: active ? '#2563eb' : (isLightMode ? '#f8fafc' : '#1e293b'),
+                    color: active ? '#ffffff' : (isLightMode ? '#334155' : '#e2e8f0'),
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {cat.icon} {cat.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Lista de artículos */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr',
+            gap: '0.45rem',
+            overflowY: 'auto',
+            paddingRight: '2px',
+            flex: 1
+          }}>
+            {filteredCatalog.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => handleAddItem(c)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  padding: '0.52rem 0.65rem',
+                  borderRadius: '10px',
+                  border: `1px solid ${isLightMode ? '#e2e8f0' : '#334155'}`,
+                  background: isLightMode ? '#f8fafc' : '#1e293b',
+                  color: isLightMode ? '#0f172a' : '#f8fafc',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  transition: 'all 0.12s ease'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+                  <span style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    background: c.color,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '1.05rem',
+                    flexShrink: 0
+                  }}>
+                    {c.icon}
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {c.name}
+                    </div>
+                    <div style={{ fontSize: '0.69rem', color: '#64748b', fontWeight: 600 }}>
+                      {c.L}' × {c.W}' × {c.H}' {c.canStand ? '· ↕ Vertical' : ''}
+                    </div>
+                  </div>
+                </div>
+                <span style={{
+                  width: '24px',
+                  height: '24px',
+                  borderRadius: '6px',
+                  background: '#2563eb',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <Plus size={14} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        {/* PANEL DERECHO: CONTENEDOR INTERACTIVO + CONTROLES + MÉTRICAS */}
+        <main style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', minWidth: 0 }}>
+          {/* SELECTOR DE TAMAÑO DE CONTENEDOR (10' / 20' / 40') + MÉTRICAS */}
+          <div style={{
+            background: isLightMode ? '#ffffff' : '#111827',
+            border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
+            borderRadius: '14px',
+            padding: '0.85rem 1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.75rem'
+          }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.55rem' }}>
+              {Object.values(CONTAINERS).map((c) => {
+                const active = containerSize === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleContainerChange(c.id)}
+                    style={{
+                      padding: '0.6rem 0.7rem',
+                      borderRadius: '10px',
+                      border: active ? '2px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                      background: active ? (isLightMode ? '#eff6ff' : '#1e3a8a') : (isLightMode ? '#f8fafc' : '#1e293b'),
+                      color: active ? (isLightMode ? '#1e3a8a' : '#ffffff') : (isLightMode ? '#334155' : '#cbd5e1'),
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <div style={{ fontSize: isMobile ? '0.88rem' : '1rem', fontWeight: 900 }}>📦 {c.label}</div>
+                    <div style={{ fontSize: '0.69rem', opacity: 0.85, marginTop: '2px' }}>{c.subtitle}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Barra de ocupación */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.3rem', fontSize: '0.8rem' }}>
+                <span style={{ fontWeight: 800 }}>
+                  Espacio ocupado: <span style={{ color: barColor, fontSize: '0.95rem' }}>{stats.pctVol}%</span>
+                  {' '}· Volumen: <strong>{stats.usedVolFt3} ft³</strong> ({stats.usedVolM3} m³) · Libre: <strong>{stats.freeVolFt3} ft³</strong>
+                </span>
+                <span style={{ color: '#64748b', fontWeight: 700 }}>
+                  Largo usado: {stats.maxUsedLength}' / {container.L}' · {items.length} artículo(s)
+                </span>
+              </div>
+              <div style={{ width: '100%', height: '11px', background: isLightMode ? '#e2e8f0' : '#1e293b', borderRadius: '999px', overflow: 'hidden' }}>
+                <div style={{ width: `${stats.pctVol}%`, height: '100%', background: barColor, borderRadius: '999px', transition: 'width 0.25s ease' }} />
+              </div>
+            </div>
+
+            {/* Aviso de desborde si algún objeto no cupo */}
+            {overflowItems.length > 0 && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.5rem',
+                padding: '0.55rem 0.75rem',
+                background: 'rgba(239, 68, 68, 0.1)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                borderRadius: '9px',
+                fontSize: '0.78rem',
+                color: '#dc2626',
+                fontWeight: 700
+              }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <AlertTriangle size={16} />
+                  {overflowItems.length} artículo(s) no cupieron en {container.label}: {overflowItems.map((o) => o.name).join(', ')}
+                </span>
+                {containerSize !== '40' && (
+                  <button
+                    type="button"
+                    onClick={() => handleContainerChange(containerSize === '10' ? '20' : '40')}
+                    style={{
+                      background: '#dc2626',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '7px',
+                      padding: '0.32rem 0.65rem',
+                      fontWeight: 800,
+                      fontSize: '0.75rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Subir a Contenedor de {containerSize === '10' ? "20'" : "40'"} →
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* LIENZO INTERACTIVO (3D / PLANTA / LATERAL) */}
+          <div style={{
+            background: isLightMode ? '#ffffff' : '#111827',
+            border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
+            borderRadius: '14px',
+            padding: '0.85rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.7rem'
+          }}>
+            {/* Barra de vistas y acciones globales */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'inline-flex', background: isLightMode ? '#f1f5f9' : '#1e293b', padding: '3px', borderRadius: '9px', gap: '3px' }}>
+                {[
+                  { id: '3d', label: '🧊 Vista 3D' },
+                  { id: 'top', label: '✋ Planta (Mover y Apilar)' },
+                  { id: 'side', label: '📐 Perfil (Altura)' }
+                ].map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setViewMode(v.id)}
+                    style={{
+                      padding: '0.38rem 0.7rem',
+                      borderRadius: '7px',
+                      border: 'none',
+                      background: viewMode === v.id ? '#2563eb' : 'transparent',
+                      color: viewMode === v.id ? '#ffffff' : (isLightMode ? '#475569' : '#cbd5e1'),
+                      fontWeight: 800,
+                      fontSize: '0.77rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handleAutoOrganize}
+                  disabled={items.length === 0 && overflowItems.length === 0}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    background: '#0ea5e9',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '0.4rem 0.75rem',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: items.length === 0 ? 'not-allowed' : 'pointer',
+                    opacity: items.length === 0 ? 0.5 : 1
+                  }}
+                >
+                  <Layers size={14} /> Auto-Organizar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  disabled={items.length === 0 && overflowItems.length === 0}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    background: isLightMode ? '#fee2e2' : '#450a0a',
+                    color: '#dc2626',
+                    border: '1px solid rgba(220,38,38,0.25)',
+                    borderRadius: '8px',
+                    padding: '0.4rem 0.7rem',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: items.length === 0 ? 'not-allowed' : 'pointer',
+                    opacity: items.length === 0 ? 0.5 : 1
+                  }}
+                >
+                  <RefreshCw size={13} /> Vaciar
+                </button>
+              </div>
+            </div>
+
+            {statusMsg && (
+              <div style={{
+                padding: '0.42rem 0.75rem',
+                borderRadius: '8px',
+                background: statusMsg.includes('⚠') ? 'rgba(245, 158, 11, 0.14)' : 'rgba(22, 163, 74, 0.12)',
+                color: statusMsg.includes('⚠') ? '#b45309' : '#15803d',
+                fontSize: '0.78rem',
+                fontWeight: 700
+              }}>
+                {statusMsg}
+              </div>
+            )}
+
+            {/* Lienzo */}
+            <div style={{
+              background: isLightMode ? '#f8fafc' : '#0f172a',
+              borderRadius: '10px',
+              border: `1px solid ${isLightMode ? '#e2e8f0' : '#1e293b'}`,
+              padding: '0.5rem',
+              minHeight: '300px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              {viewMode === '3d' && render3DView()}
+              {viewMode === 'top' && renderTopView()}
+              {viewMode === 'side' && renderSideView()}
+            </div>
+
+            {/* CONTROLES DEL ARTÍCULO SELECCIONADO */}
+            <div style={{
+              padding: '0.65rem 0.85rem',
+              borderRadius: '10px',
+              background: selectedItem ? (isLightMode ? '#eff6ff' : '#1e293b') : (isLightMode ? '#f8fafc' : '#0f172a'),
+              border: `1px solid ${selectedItem ? '#93c5fd' : (isLightMode ? '#e2e8f0' : '#1f2937')}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.6rem'
+            }}>
+              {selectedItem ? (() => {
+                const sd = getDims(selectedItem);
+                return (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                      <span style={{ fontSize: '1.35rem' }}>{selectedItem.icon}</span>
+                      <div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 900 }}>
+                          {selectedItem.name} {selectedItem.vertical ? '(Vertical ⬆️)' : '(Horizontal)'}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
+                          Medidas actuales: {sd.l.toFixed(1)}' L × {sd.w.toFixed(1)}' A × {sd.h.toFixed(1)}' H · Altura piso: {selectedItem.z.toFixed(1)}'
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={handleRotateSelected}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.38rem 0.65rem', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
+                      >
+                        <RotateCw size={13} /> Girar 90°
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleVerticalSelected}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.38rem 0.65rem', borderRadius: '7px', border: '1px solid #2563eb', background: selectedItem.vertical ? '#2563eb' : '#ffffff', color: selectedItem.vertical ? '#ffffff' : '#1d4ed8', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
+                      >
+                        <ArrowUpDown size={13} /> {selectedItem.vertical ? 'Acostar Horizontal' : 'Parar Vertical'}
+                      </button>
+                      <div style={{ display: 'inline-flex', gap: '2px' }}>
+                        <button type="button" onClick={() => nudgeSelected(-0.5, 0)} title="Mover hacia el fondo" style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>◀</button>
+                        <button type="button" onClick={() => nudgeSelected(0.5, 0)} title="Mover hacia puertas" style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>▶</button>
+                        <button type="button" onClick={() => nudgeSelected(0, -0.5)} title="Mover arriba" style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>▲</button>
+                        <button type="button" onClick={() => nudgeSelected(0, 0.5)} title="Mover abajo" style={{ padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}>▼</button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleDuplicateSelected}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.38rem 0.6rem', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
+                      >
+                        <Copy size={13} /> Duplicar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDeleteSelected}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.38rem 0.6rem', borderRadius: '7px', border: 'none', background: '#ef4444', color: '#ffffff', fontWeight: 800, fontSize: '0.75rem', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={13} /> Quitar
+                      </button>
+                    </div>
+                  </>
+                );
+              })() : (
+                <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
+                  💡 Toca cualquier objeto en el contenedor para <strong>girarlo 90°</strong>, <strong>ponerlo vertical u horizontal</strong>, moverlo, duplicarlo o quitarlo.
+                </span>
+              )}
+            </div>
+
+            {/* INVENTARIO RESUMIDO EN EL CONTENEDOR */}
+            {items.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {items.map((it) => {
+                  const isSel = it.uid === selectedUid;
+                  return (
+                    <button
+                      key={it.uid}
+                      type="button"
+                      onClick={() => setSelectedUid(it.uid)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.26rem 0.55rem',
+                        borderRadius: '999px',
+                        border: isSel ? '1.5px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                        background: isSel ? '#dbeafe' : (isLightMode ? '#f8fafc' : '#1e293b'),
+                        color: isSel ? '#1e3a8a' : (isLightMode ? '#334155' : '#e2e8f0'),
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {it.icon} {it.name}
+                      {it.z > 0.1 && <span style={{ color: '#0284c7', fontSize: '0.66rem' }}>↑apilado</span>}
+                      {it.vertical && <span style={{ color: '#16a34a', fontSize: '0.66rem' }}>↕V</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

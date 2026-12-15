@@ -124,7 +124,8 @@ export default function LandingPage({
   onNavigateToContenedor,
   onNavigateToVehiculos,
   onNavigateToLeyCero,
-  onNavigateToConfig
+  onNavigateToConfig,
+  onNavigateToSimulador
 }) {
   const [config, setConfig] = useState(DEFAULT_LANDING_CONFIG);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -208,6 +209,13 @@ export default function LandingPage({
     setMobileMenuOpen(false);
     if (onNavigateToLeyCero) onNavigateToLeyCero();
     else if (onNavigate) onNavigate('ley_cero_impuestos');
+  };
+
+  const goSimulador = () => {
+    setMobileMenuOpen(false);
+    if (onNavigateToSimulador) onNavigateToSimulador();
+    else if (onNavigate) onNavigate('simulador');
+    else window.location.hash = '#/simulador';
   };
 
   const scrollToSection = (id) => {
@@ -376,6 +384,21 @@ export default function LandingPage({
                 >
                   {config.buttons?.contenedorLabel}
                 </button>
+                <button
+                  type="button"
+                  onClick={goSimulador}
+                  style={{
+                    ...secondaryBtnStyle,
+                    padding: '0.52rem 0.85rem',
+                    fontSize: '0.72rem',
+                    borderColor: PALETTE.primary,
+                    color: PALETTE.primary,
+                    background: PALETTE.iceBlueSoft
+                  }}
+                  title="Simula el llenado de contenedores de 10', 20' y 40'"
+                >
+                  📦 Simulador 3D
+                </button>
               </>
             )}
 
@@ -477,6 +500,19 @@ export default function LandingPage({
             </button>
             <button type="button" onClick={goContenedores} style={{ ...secondaryBtnStyle, width: '100%' }}>
               {config.buttons?.contenedorLabel}
+            </button>
+            <button
+              type="button"
+              onClick={goSimulador}
+              style={{
+                ...secondaryBtnStyle,
+                width: '100%',
+                borderColor: PALETTE.primary,
+                color: PALETTE.primary,
+                background: PALETTE.iceBlueSoft
+              }}
+            >
+              📦 Simulador de Contenedor (10' / 20' / 40')
             </button>
             <button
               type="button"

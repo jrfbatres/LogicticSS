@@ -310,9 +310,29 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
             </h1>
           </div>
 
-          {/* Lado derecho: Selector de Tema (solo desktop) */}
+          {/* Lado derecho: Simulador + Selector de Tema (solo desktop) */}
           {!isMobile && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <button
+                type="button"
+                onClick={() => (onNavigate ? onNavigate('simulador') : (window.location.hash = '#/simulador'))}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  border: '1px solid #93c5fd',
+                  borderRadius: '50px',
+                  padding: '0.38rem 0.85rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+                title="Simula qué objetos caben en 10', 20' o 40'"
+              >
+                📦 Simulador de Llenado
+              </button>
               <button
                 onClick={onToggleLightMode}
                 style={{

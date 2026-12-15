@@ -5,6 +5,7 @@ import ContainerScreen from './components/ContainerScreen';
 import VehiclesScreen from './components/VehiclesScreen';
 import LeyCeroImpuestosScreen from './components/LeyCeroImpuestosScreen';
 import ConfiguracionAdminScreen from './components/ConfiguracionAdminScreen';
+import ContainerSimulatorScreen from './components/ContainerSimulatorScreen';
 import MapChart from './components/MapChart';
 import AgentPanel from './components/AgentPanel';
 import RateEngineDashboard from './components/RateEngineDashboard';
@@ -57,13 +58,15 @@ function App() {
     contenedores: 'contenedor',
     vehiculos: 'vehiculos',
     'ley-cero-impuestos': 'ley_cero_impuestos',
-    configuracion: 'configuracion'
+    configuracion: 'configuracion',
+    simulador: 'simulador'
   };
   const VIEW_TO_HASH = {
     contenedor: 'contenedores',
     vehiculos: 'vehiculos',
     ley_cero_impuestos: 'ley-cero-impuestos',
-    configuracion: 'configuracion'
+    configuracion: 'configuracion',
+    simulador: 'simulador'
   };
   const viewFromHash = () => HASH_TO_VIEW[window.location.hash.replace(/^#\/?/, '')] || 'landing';
 
@@ -109,7 +112,7 @@ function App() {
   }, [isLightMode]);
 
   useEffect(() => {
-    if (currentView === 'landing' || currentView === 'configuracion') {
+    if (currentView === 'landing' || currentView === 'configuracion' || currentView === 'simulador') {
       document.body.classList.add('landing-view');
       document.body.classList.remove('map-view');
       document.documentElement.style.overflowY = 'auto';
@@ -137,6 +140,7 @@ function App() {
           onNavigateToVehiculos={() => setCurrentView('vehiculos')}
           onNavigateToLeyCero={() => setCurrentView('ley_cero_impuestos')}
           onNavigateToConfig={() => setCurrentView('configuracion')}
+          onNavigateToSimulador={() => setCurrentView('simulador')}
           isLightMode={isLightMode}
           onToggleLightMode={() => setIsLightMode(!isLightMode)}
         />
@@ -187,6 +191,18 @@ function App() {
       <ErrorBoundary>
         <ConfiguracionAdminScreen
           onBackToLanding={() => setCurrentView('landing')}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  if (currentView === 'simulador') {
+    return (
+      <ErrorBoundary>
+        <ContainerSimulatorScreen
+          onBackToLanding={() => setCurrentView('landing')}
+          onNavigateToContenedor={() => setCurrentView('contenedor')}
+          isLightMode={isLightMode}
         />
       </ErrorBoundary>
     );
