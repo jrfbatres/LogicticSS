@@ -45,9 +45,9 @@ const CATALOG_CATEGORIES = [
   { id: 'electro', label: 'Electrodomésticos', icon: '❄️' },
   { id: 'camas', label: 'Camas', icon: '🛏️' },
   { id: 'muebles', label: 'Sofás y Muebles', icon: '🛋️' },
-  { id: 'tv', label: 'TVs', icon: '📺' },
+  { id: 'tv', label: 'TVs y Cómputo', icon: '📺' },
   { id: 'cajas', label: 'Cajas y Barriles', icon: '📦' },
-  { id: 'otros', label: 'Bicis y Otros', icon: '🚲' }
+  { id: 'otros', label: 'Herramientas y Bicis', icon: '🛠️' }
 ];
 
 const CATALOG_ITEMS = [
@@ -61,7 +61,10 @@ const CATALOG_ITEMS = [
   { id: 'secadora', cat: 'electro', name: 'Secadora', icon: '💨', L: 2.3, W: 2.3, H: 3.3, color: '#93c5fd', canStand: false, sturdyTop: true },
   { id: 'microondas', cat: 'electro', name: 'Microondas (caja)', icon: '📟', L: 1.8, W: 1.4, H: 1.2, color: '#a78bfa', canStand: false, sturdyTop: true },
   { id: 'licuadora', cat: 'electro', name: 'Licuadora / Pequeño Electro.', icon: '🥤', L: 1.1, W: 1.0, H: 1.3, color: '#c4b5fd', canStand: false, sturdyTop: true },
-  { id: 'ac_split', cat: 'electro', name: 'Aire Acondicionado', icon: '🌬️', L: 2.8, W: 1.5, H: 1.8, color: '#67e8f9', canStand: false, sturdyTop: true },
+  { id: 'ventilador', cat: 'electro', name: 'Ventilador Pedestal / Piso', icon: '🌀', L: 2.0, W: 1.8, H: 1.2, color: '#38bdf8', canStand: false, sturdyTop: true },
+  { id: 'ac_ventana', cat: 'electro', name: 'Aire Acondicionado Ventana', icon: '❄️', L: 2.0, W: 1.8, H: 1.5, color: '#22d3ee', canStand: false, sturdyTop: true },
+  { id: 'ac_split', cat: 'electro', name: 'Aire Acondicionado Mini Split', icon: '🌬️', L: 3.0, W: 1.5, H: 2.2, color: '#06b6d4', canStand: false, sturdyTop: true },
+  { id: 'ac_portatil', cat: 'electro', name: 'Aire Acondicionado Portátil', icon: '🧊', L: 1.6, W: 1.5, H: 2.7, color: '#0891b2', canStand: false, sturdyTop: true },
 
   // Camas (pueden ponerse verticales contra la pared!)
   { id: 'cama_twin', cat: 'camas', name: 'Cama Twin / Individual', icon: '🛏️', L: 6.3, W: 3.2, H: 1.6, color: '#818cf8', canStand: true, sturdyTop: true },
@@ -84,6 +87,9 @@ const CATALOG_ITEMS = [
   { id: 'tv_55', cat: 'tv', name: 'TV 50" – 55" (caja)', icon: '📺', L: 4.5, W: 0.7, H: 2.8, color: '#1e293b', canStand: false, sturdyTop: false },
   { id: 'tv_75', cat: 'tv', name: 'TV 65" – 75" (caja)', icon: '📺', L: 5.8, W: 0.8, H: 3.5, color: '#0f172a', canStand: false, sturdyTop: false },
   { id: 'tv_85', cat: 'tv', name: 'TV 85" (caja)', icon: '🖥️', L: 6.8, W: 0.9, H: 4.0, color: '#020617', canStand: false, sturdyTop: false },
+  { id: 'computadora', cat: 'tv', name: 'Computadora + Monitor (caja)', icon: '🖥️', L: 2.2, W: 1.8, H: 1.8, color: '#475569', canStand: false, sturdyTop: true },
+  { id: 'impresora', cat: 'tv', name: 'Impresora / Multifuncional', icon: '🖨️', L: 1.8, W: 1.6, H: 1.3, color: '#64748b', canStand: false, sturdyTop: true },
+  { id: 'laptop', cat: 'tv', name: 'Laptop / Maletín', icon: '💻', L: 1.4, W: 1.1, H: 0.5, color: '#334155', canStand: false, sturdyTop: true },
 
   // Cajas y Barriles
   { id: 'caja_s', cat: 'cajas', name: 'Caja Pequeña (16×12×12")', icon: '📦', L: 1.3, W: 1.0, H: 1.0, color: '#f59e0b', canStand: false, sturdyTop: true },
@@ -92,10 +98,16 @@ const CATALOG_ITEMS = [
   { id: 'caja_xl', cat: 'cajas', name: 'Caja XL / Ropa (24×20×24")', icon: '🧳', L: 2.0, W: 1.7, H: 2.0, color: '#92400e', canStand: false, sturdyTop: true },
   { id: 'barril', cat: 'cajas', name: 'Barril / Tanque (55 gal)', icon: '🛢️', L: 2.0, W: 2.0, H: 3.0, color: '#2563eb', canStand: false, sturdyTop: true },
 
-  // Bicicletas y Otros
+  // Herramientas, Escaleras, Bicicletas y Otros
+  { id: 'escalera_tijera', cat: 'otros', name: 'Escalera de Tijera (6 ft)', icon: '🪜', L: 6.0, W: 1.8, H: 0.6, color: '#eab308', canStand: true, sturdyTop: false },
+  { id: 'escalera_ext', cat: 'otros', name: 'Escalera Extensible (8 ft)', icon: '🪜', L: 8.0, W: 1.6, H: 0.7, color: '#ca8a04', canStand: true, sturdyTop: false },
+  { id: 'taladro', cat: 'otros', name: 'Taladro / Maletín Eléctrico', icon: '🪛', L: 1.5, W: 1.2, H: 0.8, color: '#f97316', canStand: false, sturdyTop: true },
+  { id: 'sierra_mesa', cat: 'otros', name: 'Sierra de Mesa / Cortadora', icon: '🪚', L: 3.0, W: 2.5, H: 3.0, color: '#ea580c', canStand: false, sturdyTop: false },
+  { id: 'sierra_inglete', cat: 'otros', name: 'Cortadora de Banco / Inglete', icon: '⚙️', L: 2.2, W: 2.0, H: 1.8, color: '#c2410c', canStand: false, sturdyTop: false },
+  { id: 'compresor', cat: 'otros', name: 'Compresor de Aire', icon: '🔧', L: 2.2, W: 1.5, H: 2.5, color: '#b91c1c', canStand: false, sturdyTop: false },
+  { id: 'herramientas', cat: 'otros', name: 'Caja de Herramientas', icon: '🧰', L: 2.5, W: 1.5, H: 2.8, color: '#dc2626', canStand: false, sturdyTop: true },
   { id: 'bici_adulto', cat: 'otros', name: 'Bicicleta Adulto', icon: '🚲', L: 5.8, W: 1.8, H: 3.4, color: '#ef4444', canStand: true, sturdyTop: false },
   { id: 'bici_nino', cat: 'otros', name: 'Bicicleta Niño', icon: '🚲', L: 4.0, W: 1.5, H: 2.5, color: '#f87171', canStand: true, sturdyTop: false },
-  { id: 'herramientas', cat: 'otros', name: 'Caja de Herramientas', icon: '🧰', L: 2.5, W: 1.5, H: 2.8, color: '#dc2626', canStand: false, sturdyTop: true },
   { id: 'parrilla', cat: 'otros', name: 'Parrilla / Asador', icon: '🍖', L: 4.0, W: 2.0, H: 3.6, color: '#475569', canStand: false, sturdyTop: false }
 ];
 
@@ -132,19 +144,56 @@ function boxesOverlap3D(a, ad, b, bd) {
   );
 }
 
-// Calcula la altura Z de soporte en (x, y) para colocar un objeto encima de otros sin colisionar
+function overlapArea2D(ax, ay, al, aw, bx, by, bl, bw) {
+  const ox = Math.max(0, Math.min(ax + al, bx + bl) - Math.max(ax, bx));
+  const oy = Math.max(0, Math.min(ay + aw, by + bw) - Math.max(ay, by));
+  return ox * oy;
+}
+
+// Calcula la altura Z de soporte en (x, y) garantizando apoyo sólido (mínimo 80% de la base apoyada sobre objetos resistentes; NUNCA flotando en el aire)
 function findSupportZ(x, y, dims, existingItems, ignoreUid, containerH) {
+  const overlapping = [];
   let supportZ = 0;
+
   for (const other of existingItems) {
     if (other.uid === ignoreUid) continue;
     const od = getDims(other);
     if (boxesOverlap2D(x, y, dims.l, dims.w, other.x, other.y, od.l, od.w)) {
-      const topZ = other.z + od.h;
+      const topZ = Number((other.z + od.h).toFixed(2));
+      overlapping.push({ other, od, topZ });
       if (topZ > supportZ) supportZ = topZ;
     }
   }
+
   if (supportZ + dims.h > containerH + EPS) return null;
-  // Verificar que no choque con nada arriba
+
+  // Si está encima de otros objetos (supportZ > 0), exigir soporte físico real:
+  // 1) Solo se puede apoyar sobre objetos con sturdyTop === true (nunca sobre TVs, bicis, sofás, escaleras, etc.)
+  // 2) Al menos el 80% del área de la base debe descansar sobre superficies a esa misma altura supportZ
+  // 3) El centro de gravedad (cx, cy) debe caer sobre una superficie sólida de soporte
+  if (supportZ > EPS) {
+    const baseArea = dims.l * dims.w;
+    let supportedArea = 0;
+    const cx = x + dims.l / 2;
+    const cy = y + dims.w / 2;
+    let centerSupported = false;
+
+    for (const { other, od, topZ } of overlapping) {
+      if (Math.abs(topZ - supportZ) <= 0.08) {
+        if (!other.sturdyTop) return null;
+        supportedArea += overlapArea2D(x, y, dims.l, dims.w, other.x, other.y, od.l, od.w);
+        if (cx >= other.x - EPS && cx <= other.x + od.l + EPS && cy >= other.y - EPS && cy <= other.y + od.w + EPS) {
+          centerSupported = true;
+        }
+      }
+    }
+
+    if (!centerSupported || supportedArea / baseArea < 0.80) {
+      return null;
+    }
+  }
+
+  // Verificar que no choque en 3D con ningún otro objeto
   const candidate = { x, y, z: supportZ };
   for (const other of existingItems) {
     if (other.uid === ignoreUid) continue;
@@ -152,6 +201,28 @@ function findSupportZ(x, y, dims, existingItems, ignoreUid, containerH) {
     if (boxesOverlap3D(candidate, dims, other, od)) return null;
   }
   return Number(supportZ.toFixed(2));
+}
+
+// Aplica gravedad a todos los artículos tras mover o quitar uno, para que ninguno quede flotando
+function settleGravity(allItems, container) {
+  const ordered = [...allItems].sort((a, b) => a.z - b.z);
+  const settled = [];
+  for (const it of ordered) {
+    const d = getDims(it);
+    const zHere = findSupportZ(it.x, it.y, d, settled, it.uid, container.H);
+    if (zHere !== null) {
+      settled.push({ ...it, z: zHere });
+    } else {
+      // Si perdió su soporte sólido, reubicar en el mejor espacio disponible
+      const spot = findBestSpot(it, settled, container, it.uid);
+      if (spot) {
+        settled.push({ ...it, ...spot });
+      } else {
+        settled.push({ ...it, z: 0 });
+      }
+    }
+  }
+  return settled;
 }
 
 // Encuentra la mejor posición libre (x, y, z) dentro del contenedor (preferencia: fondo primero, luego piso, luego apilado)
@@ -371,12 +442,12 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     const ny = Math.min(Math.max(0, selectedItem.y), Math.max(0, container.W - td.w));
     const zHere = findSupportZ(nx, ny, td, items, selectedItem.uid, container.H);
     if (zHere !== null) {
-      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, x: nx, y: ny, z: zHere } : it)));
+      setItems((prev) => settleGravity(prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, x: nx, y: ny, z: zHere } : it)), container));
       return;
     }
     const alt = findBestSpot(toggled, items, container, selectedItem.uid);
     if (alt) {
-      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, ...alt } : it)));
+      setItems((prev) => settleGravity(prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, ...alt } : it)), container));
     } else {
       notify('⚠ No cabe rotado en este espacio.');
     }
@@ -395,13 +466,13 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     const ny = Math.min(Math.max(0, selectedItem.y), Math.max(0, container.W - td.w));
     const zHere = findSupportZ(nx, ny, td, items, selectedItem.uid, container.H);
     if (zHere !== null) {
-      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, x: nx, y: ny, z: zHere } : it)));
+      setItems((prev) => settleGravity(prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, x: nx, y: ny, z: zHere } : it)), container));
       notify(toggled.vertical ? `⬆️ ${selectedItem.name} puesto VERTICAL.` : `⬇️ ${selectedItem.name} puesto HORIZONTAL.`);
       return;
     }
     const alt = findBestSpot(toggled, items, container, selectedItem.uid);
     if (alt) {
-      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, ...alt } : it)));
+      setItems((prev) => settleGravity(prev.map((it) => (it.uid === selectedItem.uid ? { ...toggled, ...alt } : it)), container));
       notify(toggled.vertical ? `⬆️ ${selectedItem.name} puesto VERTICAL.` : `⬇️ ${selectedItem.name} puesto HORIZONTAL.`);
     } else {
       notify('⚠ No hay espacio libre para cambiar su orientación.');
@@ -416,7 +487,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
 
   const handleDeleteSelected = () => {
     if (!selectedItem) return;
-    setItems((prev) => prev.filter((it) => it.uid !== selectedItem.uid));
+    setItems((prev) => settleGravity(prev.filter((it) => it.uid !== selectedItem.uid), container));
     setSelectedUid(null);
   };
 
@@ -428,7 +499,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     const ny = Number(Math.min(Math.max(0, selectedItem.y + dy), Math.max(0, container.W - d.w)).toFixed(2));
     const nz = findSupportZ(nx, ny, d, items, selectedItem.uid, container.H);
     if (nz !== null) {
-      setItems((prev) => prev.map((it) => (it.uid === selectedItem.uid ? { ...it, x: nx, y: ny, z: nz } : it)));
+      setItems((prev) => settleGravity(prev.map((it) => (it.uid === selectedItem.uid ? { ...it, x: nx, y: ny, z: nz } : it)), container));
     }
   };
 
@@ -476,7 +547,10 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
   };
 
   const handleTopPointerUp = () => {
-    if (dragState) setDragState(null);
+    if (dragState) {
+      setDragState(null);
+      setItems((prev) => settleGravity(prev, container));
+    }
   };
 
   // Métricas en vivo
