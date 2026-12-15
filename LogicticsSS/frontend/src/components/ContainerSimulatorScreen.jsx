@@ -5,37 +5,40 @@ import {
   Container, RefreshCw, Calculator
 } from 'lucide-react';
 
-// Dimensiones interiores reales en pies (ft)
+const FT_PER_M = 3.28084;
+const M_PER_FT = 0.3048;
+
+// Dimensiones interiores exactas basadas en metros: 3m / 6m / 12m de largo × 2.25m ancho × 2.30m alto
 const CONTAINERS = {
   '10': {
     id: '10',
-    label: "10 Pies",
-    subtitle: "9.3' × 7.7' × 7.8' (559 ft³)",
-    L: 9.3,
-    W: 7.7,
-    H: 7.8,
-    volFt3: 559,
-    volM3: 15.8
+    label: "10 Pies (3 m)",
+    Lm: 3.0,
+    Wm: 2.25,
+    Hm: 2.3,
+    L: Number((3.0 * FT_PER_M).toFixed(2)),
+    W: Number((2.25 * FT_PER_M).toFixed(2)),
+    H: Number((2.3 * FT_PER_M).toFixed(2))
   },
   '20': {
     id: '20',
-    label: "20 Pies",
-    subtitle: "19.3' × 7.7' × 7.8' (1,160 ft³)",
-    L: 19.3,
-    W: 7.7,
-    H: 7.8,
-    volFt3: 1160,
-    volM3: 33.1
+    label: "20 Pies (6 m)",
+    Lm: 6.0,
+    Wm: 2.25,
+    Hm: 2.3,
+    L: Number((6.0 * FT_PER_M).toFixed(2)),
+    W: Number((2.25 * FT_PER_M).toFixed(2)),
+    H: Number((2.3 * FT_PER_M).toFixed(2))
   },
   '40': {
     id: '40',
-    label: "40 Pies (HC)",
-    subtitle: "39.5' × 7.7' × 8.8' (2,676 ft³)",
-    L: 39.5,
-    W: 7.7,
-    H: 8.8,
-    volFt3: 2676,
-    volM3: 76.0
+    label: "40 Pies (12 m)",
+    Lm: 12.0,
+    Wm: 2.25,
+    Hm: 2.3,
+    L: Number((12.0 * FT_PER_M).toFixed(2)),
+    W: Number((2.25 * FT_PER_M).toFixed(2)),
+    H: Number((2.3 * FT_PER_M).toFixed(2))
   }
 };
 
@@ -307,8 +310,22 @@ function shadeHex(hex, percent) {
 }
 
 export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateToContenedor, isLightMode }) {
-  const [containerSize, setContainerSize] = useState('20');
+  const [containerSize, setContainerSize] = useState('10');
+  const [unit, setUnit] = useState('m'); // 'm' | 'ft'
   const [activeCategory, setActiveCategory] = useState('all');
+
+  const fmtLen = (ftVal) => (unit === 'm' ? `${(ftVal * M_PER_FT).toFixed(2)} m` : `${Number(ftVal).toFixed(1)}'`);
+  const fmtDimTriple = (lFt, wFt, hFt) =>
+    unit === 'm'
+      ? `${(lFt * M_PER_FT).toFixed(2)} × ${(wFt * M_PER_FT).toFixed(2)} × ${(hFt * M_PER_FT).toFixed(2)} m`
+      : `${lFt.toFixed(1)}' × ${wFt.toFixed(1)}' × ${hFt.toFixed(1)}'`;
+  const fmtContSubtitle = (c) => {
+    const volM3 = (c.Lm * c.Wm * c.Hm).toFixed(1);
+    const volFt3 = Math.round(c.L * c.W * c.H).toLocaleString('en-US');
+    return unit === 'm'
+      ? `${c.Lm.toFixed(2)} × ${c.Wm.toFixed(2)} × ${c.Hm.toFixed(2)} m (${volM3} m³)`
+      : `${c.L.toFixed(1)}' × ${c.W.toFixed(1)}' × ${c.H.toFixed(1)}' (${volFt3} ft³)`;
+  };
   const [viewMode, setViewMode] = useState('3d'); // '3d' | 'top' | 'side'
   const [items, setItems] = useState([]);
   const [overflowItems, setOverflowItems] = useState([]);
@@ -459,7 +476,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     const toggled = { ...selectedItem, vertical: !selectedItem.vertical };
     const td = getDims(toggled);
     if (td.h > container.H + EPS) {
-      notify(`⚠ En posición vertical mide ${td.h.toFixed(1)}' de alto y supera el techo (${container.H}').`);
+      notify(`⚠ En posición vertical mide ${fmtLen(td.h)} de alto y supera el techo (${fmtLen(container.H)}).`);
       return;
     }
     const nx = Math.min(Math.max(0, selectedItem.x), Math.max(0, container.L - td.l));
@@ -568,9 +585,10 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     return {
       usedVolFt3: Number(usedVolFt3.toFixed(1)),
       freeVolFt3: Number(Math.max(0, totalVolFt3 - usedVolFt3).toFixed(1)),
-      usedVolM3: Number((usedVolFt3 * 0.0283168).toFixed(1)),
+      usedVolM3: Number((usedVolFt3 * 0.0283168).toFixed(2)),
+      freeVolM3: Number((Math.max(0, totalVolFt3 - usedVolFt3) * 0.0283168).toFixed(2)),
       pctVol: Number(pctVol.toFixed(1)),
-      maxUsedLength: Number(maxUsedLength.toFixed(1)),
+      maxUsedLength: Number(maxUsedLength.toFixed(2)),
       pctLen: Number(pctLen.toFixed(1))
     };
   }, [items, container]);
@@ -690,7 +708,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           fontWeight="800"
           fill="#1e3a8a"
         >
-          FONDO ({container.W}' ancho × {container.H}' alto)
+          FONDO ({fmtLen(container.W)} ancho × {fmtLen(container.H)} alto)
         </text>
         <text
           x={Number(p(container.L + 0.6, container.W / 2, 0).split(',')[0])}
@@ -700,7 +718,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           fontWeight="800"
           fill="#0f766e"
         >
-          🚪 PUERTAS ({container.L}' largo)
+          🚪 PUERTAS ({fmtLen(container.L)} largo)
         </text>
 
         {/* Objetos 3D apilados */}
@@ -832,7 +850,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             <g key={t}>
               <line x1={sx(t)} y1={padT} x2={sx(t)} y2={padT + innerH} stroke="#cbd5e1" strokeDasharray="3 3" />
               <text x={sx(t)} y={padT - 10} textAnchor="middle" fontSize="10" fontWeight="700" fill="#475569">
-                {t}'
+                {unit === 'm' ? `${(t * M_PER_FT).toFixed(1)}m` : `${t}'`}
               </text>
             </g>
           ))}
@@ -883,7 +901,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                   <g style={{ pointerEvents: 'none' }}>
                     <rect x={rx + 3} y={ry + 3} width="26" height="12" rx="3" fill="#0f172a" fillOpacity="0.82" />
                     <text x={rx + 16} y={ry + 12} textAnchor="middle" fontSize="8" fontWeight="800" fill="#fde047">
-                      ↑{it.z.toFixed(1)}'
+                      ↑{unit === 'm' ? `${(it.z * M_PER_FT).toFixed(1)}m` : `${it.z.toFixed(1)}'`}
                     </text>
                   </g>
                 )}
@@ -921,20 +939,20 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     return (
       <div style={{ width: '100%' }}>
         <div style={{ fontSize: '0.76rem', color: '#64748b', marginBottom: '0.4rem', textAlign: 'center', fontWeight: 600 }}>
-          📐 Vista de perfil: revisa cuánto espacio vertical queda hasta el techo ({container.H} pies).
+          📐 Vista de perfil: revisa cuánto espacio vertical queda hasta el techo ({fmtLen(container.H)}).
         </div>
         <svg viewBox={`0 0 ${vbW} ${vbH}`} style={{ width: '100%', height: 'auto', maxHeight: '320px', display: 'block', userSelect: 'none' }} onClick={() => setSelectedUid(null)}>
           <rect x={padL} y={padT} width={innerW} height={innerH} rx="6" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
-          {[2, 4, 6, 8].filter((h) => h <= container.H).map((h) => (
+          {[2, 4, 6].filter((h) => h <= container.H).map((h) => (
             <g key={h}>
               <line x1={padL} y1={sz(h)} x2={padL + innerW} y2={sz(h)} stroke="#cbd5e1" strokeDasharray="3 3" />
               <text x={padL - 8} y={sz(h) + 3} textAnchor="end" fontSize="10" fontWeight="700" fill="#475569">
-                {h}'
+                {unit === 'm' ? `${(h * M_PER_FT).toFixed(1)}m` : `${h}'`}
               </text>
             </g>
           ))}
           <text x={padL + innerW / 2} y={padT - 10} textAnchor="middle" fontSize="10" fontWeight="800" fill="#1e3a8a">
-            TECHO ({container.H}' altura interior)
+            TECHO ({fmtLen(container.H)} altura interior)
           </text>
           {sortedByY.map((it) => {
             const d = getDims(it);
@@ -1026,6 +1044,38 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {/* Selector de unidad: Metros / Pies */}
+          <div style={{
+            display: 'inline-flex',
+            background: 'rgba(255,255,255,0.14)',
+            border: '1px solid rgba(255,255,255,0.28)',
+            borderRadius: '8px',
+            padding: '2px',
+            gap: '2px'
+          }}>
+            {[
+              { id: 'm', label: '📏 Metros (m)' },
+              { id: 'ft', label: '📏 Pies (ft)' }
+            ].map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => setUnit(u.id)}
+                style={{
+                  background: unit === u.id ? '#ffffff' : 'transparent',
+                  color: unit === u.id ? '#022054' : '#e2e8f0',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '0.32rem 0.6rem',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                {u.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={handleLoadPreset}
@@ -1174,7 +1224,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                       {c.name}
                     </div>
                     <div style={{ fontSize: '0.69rem', color: '#64748b', fontWeight: 600 }}>
-                      {c.L}' × {c.W}' × {c.H}' {c.canStand ? '· ↕ Vertical' : ''}
+                      {fmtDimTriple(c.L, c.W, c.H)} {c.canStand ? '· ↕ Vertical' : ''}
                     </div>
                   </div>
                 </div>
@@ -1227,7 +1277,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                     }}
                   >
                     <div style={{ fontSize: isMobile ? '0.88rem' : '1rem', fontWeight: 900 }}>📦 {c.label}</div>
-                    <div style={{ fontSize: '0.69rem', opacity: 0.85, marginTop: '2px' }}>{c.subtitle}</div>
+                    <div style={{ fontSize: '0.69rem', opacity: 0.85, marginTop: '2px' }}>{fmtContSubtitle(c)}</div>
                   </button>
                 );
               })}
@@ -1238,10 +1288,10 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.3rem', fontSize: '0.8rem' }}>
                 <span style={{ fontWeight: 800 }}>
                   Espacio ocupado: <span style={{ color: barColor, fontSize: '0.95rem' }}>{stats.pctVol}%</span>
-                  {' '}· Volumen: <strong>{stats.usedVolFt3} ft³</strong> ({stats.usedVolM3} m³) · Libre: <strong>{stats.freeVolFt3} ft³</strong>
+                  {' '}· Volumen: <strong>{unit === 'm' ? `${stats.usedVolM3} m³` : `${stats.usedVolFt3} ft³`}</strong> · Libre: <strong>{unit === 'm' ? `${stats.freeVolM3} m³` : `${stats.freeVolFt3} ft³`}</strong>
                 </span>
                 <span style={{ color: '#64748b', fontWeight: 700 }}>
-                  Largo usado: {stats.maxUsedLength}' / {container.L}' · {items.length} artículo(s)
+                  Largo usado: {fmtLen(stats.maxUsedLength)} / {fmtLen(container.L)} · {items.length} artículo(s)
                 </span>
               </div>
               <div style={{ width: '100%', height: '11px', background: isLightMode ? '#e2e8f0' : '#1e293b', borderRadius: '999px', overflow: 'hidden' }}>
@@ -1427,7 +1477,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                           {selectedItem.name} {selectedItem.vertical ? '(Vertical ⬆️)' : '(Horizontal)'}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
-                          Medidas actuales: {sd.l.toFixed(1)}' L × {sd.w.toFixed(1)}' A × {sd.h.toFixed(1)}' H · Altura piso: {selectedItem.z.toFixed(1)}'
+                          Medidas actuales: {fmtDimTriple(sd.l, sd.w, sd.h)} · Altura desde piso: {fmtLen(selectedItem.z)}
                         </div>
                       </div>
                     </div>
