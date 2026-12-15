@@ -508,11 +508,11 @@ export default function LandingPage({
                 ...secondaryBtnStyle,
                 width: '100%',
                 borderColor: PALETTE.primary,
-                color: PALETTE.primary,
-                background: PALETTE.iceBlueSoft
+                color: '#FFFFFF',
+                background: PALETTE.primary
               }}
             >
-              📦 Simulador de Contenedor (10' / 20' / 40')
+              📦 Calcula qué tamaño de contenedor necesitas
             </button>
             <button
               type="button"
@@ -633,6 +633,21 @@ export default function LandingPage({
                     style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', objectPosition: 'top center' }}
                   />
                   <span>{config.buttons?.leyCeroLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={goSimulador}
+                  style={{
+                    ...primaryBtnStyle,
+                    background: PALETTE.primary,
+                    color: '#FFFFFF',
+                    width: isMobile ? '100%' : 'auto',
+                    boxShadow: '0 8px 20px rgba(2, 32, 84, 0.22)'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = '#1d4ed8'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = PALETTE.primary; }}
+                >
+                  <span>📦 Calcula qué tamaño de contenedor necesitas</span>
                 </button>
               </div>
             </div>
