@@ -802,7 +802,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           🚪 PUERTAS
         </text>
 
-        {/* Objetos 3D apilados */}
+        {/* Objetos 3D apilados con detalles realistas */}
         {sortedItems.map((it) => {
           const d = getDims(it);
           const isSel = it.uid === selectedUid;
@@ -810,7 +810,74 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           const rightFace = `${p(it.x + d.l, it.y, it.z)} ${p(it.x + d.l, it.y + d.w, it.z)} ${p(it.x + d.l, it.y + d.w, it.z + d.h)} ${p(it.x + d.l, it.y, it.z + d.h)}`;
           const frontFace = `${p(it.x, it.y + d.w, it.z)} ${p(it.x + d.l, it.y + d.w, it.z)} ${p(it.x + d.l, it.y + d.w, it.z + d.h)} ${p(it.x, it.y + d.w, it.z + d.h)}`;
 
+          // Helpers UV en perspectiva isométrica para dibujar detalles realistas en cada cara
+          const fPt = (u, v) => p(it.x + u * d.l, it.y + d.w, it.z + v * d.h);
+          const rPt = (u, v) => p(it.x + d.l, it.y + (1 - u) * d.w, it.z + v * d.h);
+          const tPt = (u, v) => p(it.x + u * d.l, it.y + v * d.w, it.z + d.h);
+
+          const fQuad = (u1, v1, u2, v2) => `${fPt(u1, v1)} ${fPt(u2, v1)} ${fPt(u2, v2)} ${fPt(u1, v2)}`;
+          const rQuad = (u1, v1, u2, v2) => `${rPt(u1, v1)} ${rPt(u2, v1)} ${rPt(u2, v2)} ${rPt(u1, v2)}`;
+          const tQuad = (u1, v1, u2, v2) => `${tPt(u1, v1)} ${tPt(u2, v1)} ${tPt(u2, v2)} ${tPt(u1, v2)}`;
+
+          const fCircle = (cu, cv, ru, rv, segs = 14) => {
+            const pts = [];
+            for (let i = 0; i < segs; i++) {
+              const a = (i / segs) * Math.PI * 2;
+              pts.push(fPt(cu + Math.cos(a) * ru, cv + Math.sin(a) * rv));
+            }
+            return pts.join(' ');
+          };
+          const tCircle = (cu, cv, ru, rv, segs = 12) => {
+            const pts = [];
+            for (let i = 0; i < segs; i++) {
+              const a = (i / segs) * Math.PI * 2;
+              pts.push(tPt(cu + Math.cos(a) * ru, cv + Math.sin(a) * rv));
+            }
+            return pts.join(' ');
+          };
+
+          const isRefriSencillo = it.id === 'refri_sencillo' || it.id === 'refri_mini';
+          const isRefriDoble = it.id === 'refri_doble';
+          const isCocina = it.id === 'cocina_30' || it.id === 'cocina_36';
+          const isLavadora = it.id === 'lavadora';
+          const isSecadora = it.id === 'secadora';
+          const isTv = it.id === 'tv_43' || it.id === 'tv_55' || it.id === 'tv_75' || it.id === 'tv_85';
+          const isCaja = it.id.startsWith('caja_');
+          const isCama = it.id.startsWith('cama_');
+          const isRealistic = isRefriSencillo || isRefriDoble || isCocina || isLavadora || isSecadora || isTv;
+
+          // Colores realistas por tipo de objeto
+          let frontFill = shadeHex(it.color, -18);
+          let rightFill = shadeHex(it.color, -36);
+          let topFill = shadeHex(it.color, 18);
+
+          if (isRefriSencillo || isRefriDoble) {
+            frontFill = '#cbd5e1';
+            rightFill = '#94a3b8';
+            topFill = '#e2e8f0';
+          } else if (isCocina) {
+            frontFill = '#e2e8f0';
+            rightFill = '#94a3b8';
+            topFill = '#1e293b';
+          } else if (isLavadora || isSecadora) {
+            frontFill = '#f8fafc';
+            rightFill = '#cbd5e1';
+            topFill = '#ffffff';
+          } else if (isTv) {
+            frontFill = '#d4a373';
+            rightFill = '#b07d4f';
+            topFill = '#e6c29f';
+          } else if (isCama && !it.vertical) {
+            topFill = '#f8fafc';
+          }
+
           const [cx, cy] = proj(it.x + d.l / 2, it.y + d.w / 2, it.z + d.h);
+          const tvLabel = it.id === 'tv_43' ? '43"' : it.id === 'tv_55' ? '55"' : it.id === 'tv_75' ? '75"' : '85"';
+          // Para TVs, dibujar la pantalla en la cara más ancha (frente si l >= w, derecha si rotada)
+          const tvOnFront = d.l >= d.w;
+          const [tvCx, tvCy] = tvOnFront
+            ? proj(it.x + d.l * 0.5, it.y + d.w, it.z + d.h * 0.54)
+            : proj(it.x + d.l, it.y + d.w * 0.5, it.z + d.h * 0.54);
 
           return (
             <g
@@ -821,33 +888,195 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
               }}
               style={{ cursor: 'pointer' }}
             >
+              {/* Caras base 3D */}
               <polygon
                 points={frontFace}
-                fill={shadeHex(it.color, -18)}
+                fill={frontFill}
                 stroke={isSel ? '#facc15' : '#0f172a'}
                 strokeWidth={isSel ? 2.4 : 0.9}
               />
               <polygon
                 points={rightFace}
-                fill={shadeHex(it.color, -36)}
+                fill={rightFill}
                 stroke={isSel ? '#facc15' : '#0f172a'}
                 strokeWidth={isSel ? 2.4 : 0.9}
               />
               <polygon
                 points={topFace}
-                fill={shadeHex(it.color, 18)}
+                fill={topFill}
                 stroke={isSel ? '#facc15' : '#0f172a'}
                 strokeWidth={isSel ? 2.4 : 0.9}
               />
-              <text
-                x={cx + ox}
-                y={cy + oy + 4}
-                textAnchor="middle"
-                fontSize={containerSize === '40' ? '11' : '14'}
-                style={{ pointerEvents: 'none' }}
-              >
-                {it.icon}
-              </text>
+
+              {/* 1. REFRIGERADOR SENCILLO / MINI (acero inoxidable + 2 puertas + manijas) */}
+              {isRefriSencillo && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {/* Línea divisoria freezer / refrigerador */}
+                  <polyline points={`${fPt(0.02, 0.68)} ${fPt(0.98, 0.68)}`} stroke="#475569" strokeWidth="1.5" />
+                  {/* Manija freezer superior */}
+                  <polygon points={fQuad(0.10, 0.72, 0.16, 0.93)} fill="#475569" stroke="#1e293b" strokeWidth="0.5" />
+                  {/* Manija puerta inferior */}
+                  <polygon points={fQuad(0.10, 0.36, 0.16, 0.64)} fill="#475569" stroke="#1e293b" strokeWidth="0.5" />
+                  {/* Brillo vertical metálico */}
+                  <polygon points={fQuad(0.62, 0.04, 0.76, 0.96)} fill="#ffffff" fillOpacity="0.28" />
+                  {/* Placa de marca */}
+                  <polygon points={fQuad(0.42, 0.86, 0.62, 0.90)} fill="#334155" />
+                </g>
+              )}
+
+              {/* 2. REFRIGERADOR DOBLE PUERTA (French Door + dispensador de agua/hielo) */}
+              {isRefriDoble && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {/* División gaveta congelador inferior */}
+                  <polyline points={`${fPt(0.02, 0.28)} ${fPt(0.98, 0.28)}`} stroke="#334155" strokeWidth="1.6" />
+                  {/* División vertical doble puerta */}
+                  <polyline points={`${fPt(0.50, 0.28)} ${fPt(0.50, 0.99)}`} stroke="#334155" strokeWidth="1.6" />
+                  {/* Manijas gemelas verticales */}
+                  <polygon points={fQuad(0.41, 0.36, 0.46, 0.82)} fill="#475569" stroke="#1e293b" strokeWidth="0.5" />
+                  <polygon points={fQuad(0.54, 0.36, 0.59, 0.82)} fill="#475569" stroke="#1e293b" strokeWidth="0.5" />
+                  {/* Manija horizontal gaveta inferior */}
+                  <polygon points={fQuad(0.16, 0.20, 0.84, 0.24)} fill="#475569" stroke="#1e293b" strokeWidth="0.5" />
+                  {/* Dispensador de agua y hielo en puerta izquierda */}
+                  <polygon points={fQuad(0.12, 0.46, 0.34, 0.74)} fill="#1e293b" stroke="#0f172a" strokeWidth="0.8" />
+                  <polygon points={fQuad(0.16, 0.50, 0.30, 0.66)} fill="#334155" />
+                  <polygon points={fQuad(0.20, 0.68, 0.26, 0.72)} fill="#38bdf8" />
+                  {/* Brillo metálico */}
+                  <polygon points={fQuad(0.72, 0.30, 0.86, 0.96)} fill="#ffffff" fillOpacity="0.25" />
+                </g>
+              )}
+
+              {/* 3. COCINA / ESTUFA (4 quemadores arriba + perillas + ventana de horno) */}
+              {isCocina && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {/* 4 Quemadores en la superficie superior */}
+                  <polygon points={tCircle(0.28, 0.30, 0.14, 0.14)} fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+                  <polygon points={tCircle(0.72, 0.30, 0.16, 0.16)} fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+                  <polygon points={tCircle(0.28, 0.72, 0.16, 0.16)} fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+                  <polygon points={tCircle(0.72, 0.72, 0.13, 0.13)} fill="#0f172a" stroke="#94a3b8" strokeWidth="1" />
+                  {/* Centros de quemadores */}
+                  <polygon points={tCircle(0.28, 0.30, 0.05, 0.05)} fill="#f97316" />
+                  <polygon points={tCircle(0.72, 0.30, 0.05, 0.05)} fill="#f97316" />
+                  <polygon points={tCircle(0.28, 0.72, 0.05, 0.05)} fill="#f97316" />
+                  <polygon points={tCircle(0.72, 0.72, 0.05, 0.05)} fill="#f97316" />
+                  {/* Panel de perillas frontal */}
+                  <polygon points={fQuad(0.03, 0.84, 0.97, 0.97)} fill="#334155" />
+                  {[0.18, 0.38, 0.62, 0.82].map((ku) => (
+                    <polygon key={ku} points={fCircle(ku, 0.90, 0.045, 0.045, 8)} fill="#e2e8f0" stroke="#0f172a" strokeWidth="0.6" />
+                  ))}
+                  {/* Manija del horno */}
+                  <polygon points={fQuad(0.14, 0.72, 0.86, 0.77)} fill="#475569" stroke="#0f172a" strokeWidth="0.6" />
+                  {/* Ventana de vidrio oscuro del horno */}
+                  <polygon points={fQuad(0.14, 0.24, 0.86, 0.67)} fill="#0f172a" stroke="#475569" strokeWidth="1" />
+                  <polygon points={fQuad(0.20, 0.30, 0.42, 0.62)} fill="#38bdf8" fillOpacity="0.16" />
+                  {/* Gaveta inferior */}
+                  <polyline points={`${fPt(0.06, 0.16)} ${fPt(0.94, 0.16)}`} stroke="#64748b" strokeWidth="1" />
+                </g>
+              )}
+
+              {/* 4. LAVADORA (tablero superior + tambor circular frontal con vidrio azul) */}
+              {isLavadora && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {/* Consola superior */}
+                  <polygon points={fQuad(0.02, 0.80, 0.98, 0.98)} fill="#e2e8f0" stroke="#64748b" strokeWidth="0.7" />
+                  {/* Cajón de detergente */}
+                  <polygon points={fQuad(0.08, 0.84, 0.34, 0.94)} fill="#ffffff" stroke="#94a3b8" strokeWidth="0.7" />
+                  {/* Perilla central */}
+                  <polygon points={fCircle(0.55, 0.89, 0.07, 0.065, 10)} fill="#334155" stroke="#0f172a" strokeWidth="0.6" />
+                  {/* Pantalla LED */}
+                  <polygon points={fQuad(0.70, 0.85, 0.90, 0.93)} fill="#0f172a" />
+                  <polygon points={fQuad(0.73, 0.88, 0.84, 0.91)} fill="#38bdf8" />
+                  {/* Puerta circular de tambor */}
+                  <polygon points={fCircle(0.50, 0.44, 0.33, 0.30, 16)} fill="#94a3b8" stroke="#334155" strokeWidth="1.1" />
+                  <polygon points={fCircle(0.50, 0.44, 0.25, 0.22, 14)} fill="#0c4a6e" stroke="#1e293b" strokeWidth="0.8" />
+                  <polygon points={fCircle(0.46, 0.48, 0.12, 0.10, 10)} fill="#38bdf8" fillOpacity="0.35" />
+                </g>
+              )}
+
+              {/* 5. SECADORA (tablero superior + puerta grande redonda oscura con manija) */}
+              {isSecadora && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {/* Consola superior */}
+                  <polygon points={fQuad(0.02, 0.80, 0.98, 0.98)} fill="#dbeafe" stroke="#64748b" strokeWidth="0.7" />
+                  {/* Perilla */}
+                  <polygon points={fCircle(0.48, 0.89, 0.075, 0.065, 10)} fill="#1e293b" stroke="#0f172a" strokeWidth="0.6" />
+                  {/* Indicador naranja */}
+                  <polygon points={fQuad(0.68, 0.86, 0.88, 0.93)} fill="#1e293b" />
+                  <polygon points={fQuad(0.71, 0.88, 0.80, 0.91)} fill="#fb923c" />
+                  {/* Puerta circular de secadora */}
+                  <polygon points={fCircle(0.50, 0.44, 0.35, 0.31, 16)} fill="#64748b" stroke="#1e293b" strokeWidth="1.1" />
+                  <polygon points={fCircle(0.50, 0.44, 0.26, 0.23, 14)} fill="#1e293b" stroke="#0f172a" strokeWidth="0.8" />
+                  <polygon points={fCircle(0.52, 0.46, 0.14, 0.12, 10)} fill="#fed7aa" fillOpacity="0.28" />
+                  {/* Manija lateral de puerta */}
+                  <polygon points={fQuad(0.76, 0.36, 0.83, 0.52)} fill="#cbd5e1" stroke="#334155" strokeWidth="0.6" />
+                </g>
+              )}
+
+              {/* 6. CAJA DE TELEVISOR (caja de cartón + ilustración de TV + tamaño en pulgadas) */}
+              {isTv && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {/* Cinta de empaque superior */}
+                  <polygon points={tQuad(0.02, 0.40, 0.98, 0.60)} fill="#fef3c7" fillOpacity="0.7" />
+                  {tvOnFront ? (
+                    <>
+                      {/* Marco del televisor impreso en la caja */}
+                      <polygon points={fQuad(0.11, 0.26, 0.89, 0.86)} fill="#0f172a" stroke="#1e293b" strokeWidth="1" />
+                      {/* Pantalla colorida */}
+                      <polygon points={fQuad(0.15, 0.31, 0.85, 0.81)} fill="#1d4ed8" />
+                      <polygon points={fQuad(0.15, 0.31, 0.54, 0.81)} fill="#38bdf8" fillOpacity="0.45" />
+                      {/* Base / patas del TV */}
+                      <polygon points={fQuad(0.45, 0.17, 0.55, 0.26)} fill="#0f172a" />
+                      <polygon points={fQuad(0.30, 0.13, 0.70, 0.18)} fill="#0f172a" />
+                    </>
+                  ) : (
+                    <>
+                      <polygon points={rQuad(0.11, 0.26, 0.89, 0.86)} fill="#0f172a" stroke="#1e293b" strokeWidth="1" />
+                      <polygon points={rQuad(0.15, 0.31, 0.85, 0.81)} fill="#1d4ed8" />
+                      <polygon points={rQuad(0.15, 0.31, 0.54, 0.81)} fill="#38bdf8" fillOpacity="0.45" />
+                      <polygon points={rQuad(0.45, 0.17, 0.55, 0.26)} fill="#0f172a" />
+                      <polygon points={rQuad(0.30, 0.13, 0.70, 0.18)} fill="#0f172a" />
+                    </>
+                  )}
+                  <text
+                    x={tvCx + ox}
+                    y={tvCy + oy + 3}
+                    textAnchor="middle"
+                    fontSize={containerSize === '40' ? '8' : '10'}
+                    fontWeight="900"
+                    fill="#ffffff"
+                  >
+                    TV {tvLabel}
+                  </text>
+                </g>
+              )}
+
+              {/* Detalle sutil en cajas de cartón (cinta adhesiva + etiqueta) */}
+              {isCaja && (
+                <g style={{ pointerEvents: 'none' }}>
+                  <polygon points={tQuad(0.02, 0.42, 0.98, 0.58)} fill="#fef3c7" fillOpacity="0.72" />
+                  <polygon points={fQuad(0.64, 0.58, 0.90, 0.84)} fill="#ffffff" fillOpacity="0.82" />
+                </g>
+              )}
+
+              {/* Detalle de almohadas en camas horizontales */}
+              {isCama && !it.vertical && (
+                <g style={{ pointerEvents: 'none' }}>
+                  <polygon points={tQuad(0.06, 0.10, 0.24, 0.46)} fill="#dbeafe" stroke="#93c5fd" strokeWidth="0.7" />
+                  <polygon points={tQuad(0.06, 0.54, 0.24, 0.90)} fill="#dbeafe" stroke="#93c5fd" strokeWidth="0.7" />
+                </g>
+              )}
+
+              {/* Icono superior solo para artículos que no tienen gráfico realista propio */}
+              {!isRealistic && (
+                <text
+                  x={cx + ox}
+                  y={cy + oy + 4}
+                  textAnchor="middle"
+                  fontSize={containerSize === '40' ? '11' : '14'}
+                  style={{ pointerEvents: 'none' }}
+                >
+                  {it.icon}
+                </text>
+              )}
             </g>
           );
         })}
