@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Lock, LogOut, ArrowLeft, Settings, Ship, Car, Landmark, ClipboardList,
-  KeyRound, Save, Check, Loader2, RefreshCw, AlertCircle, Eye, EyeOff, Plus, Package
+  KeyRound, Save, Check, Loader2, RefreshCw, AlertCircle, Eye, EyeOff, Plus, Package, MapPin
 } from 'lucide-react';
 import { API_BASE_URL } from '../config/api';
 
@@ -119,7 +119,8 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
   const [showNewProvForm, setShowNewProvForm] = useState(false);
   const [newProv, setNewProv] = useState({ nombre: '', cargo_bl_usd: '25', notas: '' });
   const [addingYardaProvId, setAddingYardaProvId] = useState(null);
-  const [newYarda, setNewYarda] = useState({ nombre: '', ciudad: '', estado: '', codigo_estado: '', latitud: '', longitud: '' });
+  const [newYarda, setNewYarda] = useState({ nombre: '', ciudad: '', estado: '', codigo_estado: '', direccion: '', latitud: '', longitud: '' });
+  const [yardaDrafts, setYardaDrafts] = useState({});
   const [addingPalletProvId, setAddingPalletProvId] = useState(null);
   const [newPalletRule, setNewPalletRule] = useState({ yarda_id: '', cantidad_min: '1', cantidad_max: '1', tipo_calculo: 'TOTAL_FIJO', precio_usd: '' });
 
@@ -180,9 +181,20 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
         const ctD = {};
         const plD = {};
         const vD = {};
+        const yD = {};
         for (const p of provs) {
           pBl[p.id] = String(p.cargo_bl_usd ?? 25);
           for (const y of (p.yardas || [])) {
+            yD[y.id] = {
+              nombre: y.nombre || '',
+              ciudad: y.ciudad || '',
+              estado: y.estado || '',
+              codigo_estado: y.codigo_estado || '',
+              direccion: y.direccion || '',
+              latitud: y.latitud !== null && y.latitud !== undefined ? String(y.latitud) : '',
+              longitud: y.longitud !== null && y.longitud !== undefined ? String(y.longitud) : '',
+              habilitado: Boolean(y.habilitado)
+            };
             for (const [dest, mapTipos] of Object.entries(y.tarifas_por_destino || {})) {
               for (const [tipo, info] of Object.entries(mapTipos || {})) {
                 ctD[`${y.id}|${dest}|${tipo}`] = {
@@ -212,6 +224,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
         setContDrafts(ctD);
         setPalletDrafts(plD);
         setVehDrafts(vD);
+        setYardaDrafts(yD);
 
         const fD = {};
         for (const r of (allJson.flete_terrestre_sv || [])) {
@@ -356,6 +369,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
           ciudad: newYarda.ciudad.trim(),
           estado: newYarda.estado.trim(),
           codigo_estado: newYarda.codigo_estado.trim().toUpperCase() || null,
+          direccion: newYarda.direccion.trim() || null,
           latitud: lat,
           longitud: lng,
           habilitado: true
@@ -363,10 +377,43 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || 'Error creando yarda');
-      setNewYarda({ nombre: '', ciudad: '', estado: '', codigo_estado: '', latitud: '', longitud: '' });
+      setNewYarda({ nombre: '', ciudad: '', estado: '', codigo_estado: '', direccion: '', latitud: '', longitud: '' });
       setAddingYardaProvId(null);
       await loadAllConfigData();
       showToast(`Yarda "${json.data.nombre}" agregada correctamente.`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const handleSaveYarda = async (yardaId) => {
+    const d = yardaDrafts[yardaId];
+    if (!d) return;
+    const lat = parseFloat(d.latitud);
+    const lng = parseFloat(d.longitud);
+    if (isNaN(lat) || isNaN(lng)) return setErrorMsg('Latitud y longitud válidas son requeridas.');
+    setSavingKey(`yarda-${yardaId}`);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/yardas/${yardaId}`, {
+        method: 'PATCH',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          nombre: d.nombre.trim(),
+          ciudad: d.ciudad.trim(),
+          estado: d.estado.trim(),
+          codigo_estado: d.codigo_estado.trim().toUpperCase() || null,
+          direccion: d.direccion.trim() || null,
+          latitud: lat,
+          longitud: lng,
+          habilitado: Boolean(d.habilitado)
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Error actualizando yarda');
+      await loadAllConfigData();
+      showToast(`Yarda "${d.nombre}" actualizada.`);
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -914,6 +961,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
         }}>
           {[
             { key: 'proveedores', label: 'Proveedores y Contenedores', icon: <Ship size={16} /> },
+            { key: 'yardas', label: `Yardas por Proveedor (${allYardas.length})`, icon: <MapPin size={16} /> },
             { key: 'vehiculos', label: 'Tarifas de Vehículos', icon: <Car size={16} /> },
             { key: 'cargos', label: 'Aduana, Menaje, Placas y Servicios', icon: <Landmark size={16} /> },
             { key: 'cotizaciones', label: `Cotizaciones Guardadas (${cotizaciones.length})`, icon: <ClipboardList size={16} /> },
@@ -1443,7 +1491,218 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
           </div>
         )}
 
-        {/* TAB 2: TARIFAS DE VEHÍCULOS POR PAÍS Y YARDA */}
+        {/* TAB 2: YARDAS POR PROVEEDOR */}
+        {activeTab === 'yardas' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {proveedores.map((p) => (
+              <div key={p.id} style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem', paddingBottom: '0.65rem', borderBottom: '1px solid #f1f5f9' }}>
+                  <div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#022054' }}>{p.nombre}</div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      {(p.yardas || []).length} yarda{(p.yardas || []).length === 1 ? '' : 's'} registrada{(p.yardas || []).length === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddingYardaProvId(addingYardaProvId === p.id ? null : p.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.46rem 0.85rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: '#16a34a',
+                      color: '#ffffff',
+                      fontWeight: 800,
+                      fontSize: '0.8rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Plus size={15} /> Agregar Yarda a {p.nombre}
+                  </button>
+                </div>
+
+                {addingYardaProvId === p.id && (
+                  <form
+                    onSubmit={(e) => handleCreateYarda(e, p.id)}
+                    style={{
+                      marginBottom: '0.95rem',
+                      background: '#f0fdf4',
+                      border: '1.5px solid #86efac',
+                      borderRadius: '10px',
+                      padding: '0.85rem',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                      gap: '0.55rem',
+                      alignItems: 'end'
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Nombre Yarda *</label>
+                      <input type="text" required placeholder="Ej. Savannah" value={newYarda.nombre} onChange={(e) => setNewYarda((y) => ({ ...y, nombre: e.target.value }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Ciudad *</label>
+                      <input type="text" required placeholder="Savannah" value={newYarda.ciudad} onChange={(e) => setNewYarda((y) => ({ ...y, ciudad: e.target.value }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Estado *</label>
+                      <input type="text" required placeholder="Georgia" value={newYarda.estado} onChange={(e) => setNewYarda((y) => ({ ...y, estado: e.target.value }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Código (2 letras)</label>
+                      <input type="text" maxLength={2} placeholder="GA" value={newYarda.codigo_estado} onChange={(e) => setNewYarda((y) => ({ ...y, codigo_estado: e.target.value.toUpperCase() }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Dirección</label>
+                      <input type="text" placeholder="Opcional" value={newYarda.direccion} onChange={(e) => setNewYarda((y) => ({ ...y, direccion: e.target.value }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Latitud *</label>
+                      <input type="number" step="any" required placeholder="32.0809" value={newYarda.latitud} onChange={(e) => setNewYarda((y) => ({ ...y, latitud: e.target.value }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#14532d' }}>Longitud *</label>
+                      <input type="number" step="any" required placeholder="-81.0912" value={newYarda.longitud} onChange={(e) => setNewYarda((y) => ({ ...y, longitud: e.target.value }))} style={{ width: '100%', padding: '0.42rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      <button type="submit" disabled={savingKey === `new-yarda-${p.id}`} style={{ padding: '0.46rem 0.75rem', borderRadius: '6px', border: 'none', background: '#15803d', color: '#ffffff', fontWeight: 800, fontSize: '0.78rem', cursor: 'pointer' }}>
+                        Guardar
+                      </button>
+                      <button type="button" onClick={() => setAddingYardaProvId(null)} style={{ padding: '0.46rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '0.78rem', cursor: 'pointer' }}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {(p.yardas || []).length === 0 ? (
+                  <div style={{ padding: '1rem 0', color: '#64748b', fontSize: '0.84rem' }}>
+                    Este proveedor aún no tiene yardas registradas. Usa el botón <strong>+ Agregar Yarda</strong> para añadir una.
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem' }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
+                          <th style={{ padding: '0.55rem' }}>Nombre</th>
+                          <th style={{ padding: '0.55rem' }}>Ciudad</th>
+                          <th style={{ padding: '0.55rem' }}>Estado / Cód.</th>
+                          <th style={{ padding: '0.55rem' }}>Coordenadas (Lat / Lng)</th>
+                          <th style={{ padding: '0.55rem' }}>Activa</th>
+                          <th style={{ padding: '0.55rem', textAlign: 'right' }}>Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(p.yardas || []).map((y) => {
+                          const d = yardaDrafts[y.id] || {
+                            nombre: y.nombre || '',
+                            ciudad: y.ciudad || '',
+                            estado: y.estado || '',
+                            codigo_estado: y.codigo_estado || '',
+                            direccion: y.direccion || '',
+                            latitud: String(y.latitud ?? ''),
+                            longitud: String(y.longitud ?? ''),
+                            habilitado: Boolean(y.habilitado)
+                          };
+                          return (
+                            <tr key={y.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                              <td style={{ padding: '0.48rem 0.55rem' }}>
+                                <input
+                                  type="text"
+                                  value={d.nombre}
+                                  onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, nombre: e.target.value } }))}
+                                  style={{ width: '125px', padding: '0.36rem 0.45rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 700 }}
+                                />
+                              </td>
+                              <td style={{ padding: '0.48rem 0.55rem' }}>
+                                <input
+                                  type="text"
+                                  value={d.ciudad}
+                                  onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, ciudad: e.target.value } }))}
+                                  style={{ width: '120px', padding: '0.36rem 0.45rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                />
+                              </td>
+                              <td style={{ padding: '0.48rem 0.55rem' }}>
+                                <div style={{ display: 'flex', gap: '0.3rem' }}>
+                                  <input
+                                    type="text"
+                                    value={d.estado}
+                                    onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, estado: e.target.value } }))}
+                                    style={{ width: '105px', padding: '0.36rem 0.45rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                  />
+                                  <input
+                                    type="text"
+                                    maxLength={2}
+                                    value={d.codigo_estado}
+                                    onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, codigo_estado: e.target.value.toUpperCase() } }))}
+                                    style={{ width: '44px', padding: '0.36rem', borderRadius: '6px', border: '1px solid #cbd5e1', textAlign: 'center', fontWeight: 700 }}
+                                  />
+                                </div>
+                              </td>
+                              <td style={{ padding: '0.48rem 0.55rem' }}>
+                                <div style={{ display: 'flex', gap: '0.3rem' }}>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    value={d.latitud}
+                                    onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, latitud: e.target.value } }))}
+                                    style={{ ...numInputStyle, width: '92px' }}
+                                  />
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    value={d.longitud}
+                                    onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, longitud: e.target.value } }))}
+                                    style={{ ...numInputStyle, width: '92px' }}
+                                  />
+                                </div>
+                              </td>
+                              <td style={{ padding: '0.48rem 0.55rem' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(d.habilitado)}
+                                  onChange={(e) => setYardaDrafts((prev) => ({ ...prev, [y.id]: { ...d, habilitado: e.target.checked } }))}
+                                  style={{ width: '17px', height: '17px', cursor: 'pointer' }}
+                                />
+                              </td>
+                              <td style={{ padding: '0.48rem 0.55rem', textAlign: 'right' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveYarda(y.id)}
+                                  disabled={savingKey === `yarda-${y.id}`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.3rem',
+                                    padding: '0.38rem 0.7rem',
+                                    borderRadius: '6px',
+                                    border: 'none',
+                                    background: '#022054',
+                                    color: '#ffffff',
+                                    fontWeight: 700,
+                                    fontSize: '0.78rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <Save size={13} /> {savingKey === `yarda-${y.id}` ? '...' : 'Guardar'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* TAB 3: TARIFAS DE VEHÍCULOS POR PAÍS Y YARDA */}
         {activeTab === 'vehiculos' && (
           <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.9rem' }}>
