@@ -38,6 +38,7 @@ const CARGOS_GRUPOS = [
     subtitulo: 'Porcentaje de ganancia sobre el total con topes máximos configurables (aplica a El Salvador y Guatemala)',
     items: [
       { clave: 'ganancia_vehiculo_pct', label: 'Ganancia / margen sobre el total (%)', unit: '%' },
+      { clave: 'iva_servicios_pct', label: 'IVA sobre Nuestros Servicios (%)', unit: '%' },
       { clave: 'servicio_solo_vehiculo', label: 'Tope máximo ganancia — 1 Vehículo' },
       { clave: 'servicio_dos_vehiculos', label: 'Tope máximo ganancia — 2 Vehículos' },
       { clave: 'servicio_solo_contenedor', label: 'Tope máximo ganancia — Solo Contenedor (sin vehículo)' },

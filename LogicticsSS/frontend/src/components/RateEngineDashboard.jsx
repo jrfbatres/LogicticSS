@@ -358,21 +358,27 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       }
       sinMapBySec[s.titulo] = { map: m, sub: (s.rubros || []).reduce((a, r) => a + r.monto, 0) };
     }
-    return conSecciones.map((sec) => {
-      const sinInfo = sinMapBySec[sec.titulo] || { map: Object.create(null), sub: 0 };
-      const subCon = (sec.rubros || []).reduce((a, r) => a + r.monto, 0);
-      return {
-        titulo: sec.titulo,
-        subSin: sinInfo.sub,
-        subCon,
-        rubros: (sec.rubros || []).map((r) => ({
-          concepto: r.concepto,
-          nota: r.nota,
-          montoSin: Object.prototype.hasOwnProperty.call(sinInfo.map, r.concepto) ? sinInfo.map[r.concepto] : null,
-          montoCon: r.monto
-        }))
-      };
-    });
+    return conSecciones
+      .map((sec) => {
+        const sinInfo = sinMapBySec[sec.titulo] || { map: Object.create(null), sub: 0 };
+        const rubros = (sec.rubros || [])
+          .map((r) => ({
+            concepto: r.concepto,
+            nota: r.nota,
+            montoSin: Object.prototype.hasOwnProperty.call(sinInfo.map, r.concepto) ? sinInfo.map[r.concepto] : null,
+            montoCon: r.monto
+          }))
+          .filter((r) => Math.abs(Number(r.montoSin || 0)) > 0.0001 || Math.abs(Number(r.montoCon || 0)) > 0.0001);
+        const subSin = rubros.reduce((a, r) => a + Number(r.montoSin || 0), 0);
+        const subCon = rubros.reduce((a, r) => a + Number(r.montoCon || 0), 0);
+        return {
+          titulo: sec.titulo,
+          subSin,
+          subCon,
+          rubros
+        };
+      })
+      .filter((sec) => sec.rubros.length > 0 && (Math.abs(sec.subSin) > 0.0001 || Math.abs(sec.subCon) > 0.0001));
   };
 
   // Genera una imagen PNG nítida (2x) del detalle de cotización y la copia al portapapeles para pegar en WhatsApp
@@ -1407,6 +1413,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     servicio_pallet_unidad: 75,
     servicio_pallet_minimo: 150,
     ganancia_vehiculo_pct: 25,
+    iva_servicios_pct: 13,
     servicio_solo_vehiculo: 650,
     servicio_dos_vehiculos: 850,
     servicio_menaje_y_vehiculo: 750,
@@ -1678,19 +1685,31 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       servicioLabel = `Servicios profesionales (${labelTipo})`;
     }
 
+    const ivaServiciosPct = Number(cfg.iva_servicios_pct ?? 13);
+    const ivaServicios = Number((servicios * (ivaServiciosPct / 100)).toFixed(2));
     secciones.push({
       titulo: 'Nuestros Servicios',
-      rubros: [{ concepto: servicioLabel, monto: servicios }]
+      rubros: [
+        { concepto: servicioLabel, monto: servicios },
+        ...(ivaServicios > 0 ? [{ concepto: `IVA sobre servicios (${ivaServiciosPct}%)`, monto: ivaServicios }] : [])
+      ]
     });
 
+    const seccionesFiltradas = secciones
+      .map((sec) => ({
+        ...sec,
+        rubros: (sec.rubros || []).filter((r) => Math.abs(Number(r.monto || 0)) > 0.0001)
+      }))
+      .filter((sec) => sec.rubros.length > 0);
+
     const total = Number(
-      secciones
+      seccionesFiltradas
         .flatMap(s => s.rubros)
         .reduce((acc, r) => acc + r.monto, 0)
         .toFixed(2)
     );
 
-    return { total, secciones };
+    return { total, secciones: seccionesFiltradas };
   };
 
   // Clasificar un vehículo según la tabla de tarifas de Port to Port (largo/alto en pies)
@@ -1817,21 +1836,32 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ? Number(cfg.servicio_dos_vehiculos ?? 850)
       : Number(cfg.servicio_solo_vehiculo ?? 650);
     const serviciosTotal = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
-    const serviciosPorVeh = Number((serviciosTotal / vehiculosLista.length).toFixed(2));
-    const secciones = [
+    const ivaServiciosPct = Number(cfg.iva_servicios_pct ?? 13);
+    const ivaServicios = Number((serviciosTotal * (ivaServiciosPct / 100)).toFixed(2));
+    const seccionesRaw = [
       { titulo: 'Transporte Marítimo y Destino', rubros: transporteRubros },
       ...(aduanaRubros.length > 0 ? [{ titulo: 'Costos en Aduana', rubros: aduanaRubros }] : []),
       ...(placasRubros.length > 0 ? [{ titulo: 'Trámites de Placas', rubros: placasRubros }] : []),
       {
         titulo: 'Nuestros Servicios',
-        rubros: [{
-          concepto: vehiculosLista.length >= 2
-            ? `Servicios profesionales (${vehiculosLista.length} vehículos · ${serviciosPorVeh} c/u)`
-            : 'Servicios profesionales (1 vehículo)',
-          monto: serviciosTotal
-        }]
+        rubros: [
+          {
+            concepto: vehiculosLista.length >= 2
+              ? `Servicios profesionales (${vehiculosLista.length} vehículos)`
+              : 'Servicios profesionales (1 vehículo)',
+            monto: serviciosTotal
+          },
+          ...(ivaServicios > 0 ? [{ concepto: `IVA sobre servicios (${ivaServiciosPct}%)`, monto: ivaServicios }] : [])
+        ]
       }
     ];
+
+    const secciones = seccionesRaw
+      .map((sec) => ({
+        ...sec,
+        rubros: (sec.rubros || []).filter((r) => Math.abs(Number(r.monto || 0)) > 0.0001)
+      }))
+      .filter((sec) => sec.rubros.length > 0);
 
     const total = Number(
       secciones
