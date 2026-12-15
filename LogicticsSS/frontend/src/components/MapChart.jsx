@@ -41,7 +41,8 @@ export default function MapChart({
   hubLocations, 
   isFilterPanelOpen, 
   setIsFilterPanelOpen,
-  initialCategory = 'fcl'
+  initialCategory = 'fcl',
+  onStateClick
 }) {
   const [mapData, setMapData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -432,6 +433,11 @@ export default function MapChart({
                 <Geography
                   key={geo.rsmKey}
                   geography={geo}
+                  onClick={() => {
+                    if (onStateClick && geo.properties?.name) {
+                      onStateClick(geo.properties.name);
+                    }
+                  }}
                   onMouseEnter={(e) => {
                     setHoverInfo({ show: true, naviera: '', ruta: '', stateName: geo.properties.name, x: e.clientX, y: e.clientY });
                   }}
@@ -443,7 +449,7 @@ export default function MapChart({
                   }}
                   style={{
                     default: { fill: "var(--map-land)", outline: "none", stroke: "var(--map-border)", strokeWidth: 0.5 },
-                    hover: { fill: "var(--accent-hover)", outline: "none" },
+                    hover: { fill: "var(--accent-hover)", outline: "none", cursor: onStateClick ? "pointer" : "default" },
                     pressed: { fill: "var(--accent-color)", outline: "none" },
                   }}
                 />
@@ -457,6 +463,11 @@ export default function MapChart({
                 <Geography
                   key={geo.rsmKey}
                   geography={geo}
+                  onClick={() => {
+                    if (onStateClick && geo.properties?.name) {
+                      onStateClick(geo.properties.name);
+                    }
+                  }}
                   onMouseEnter={(e) => {
                     setHoverInfo({ show: true, naviera: '', ruta: '', stateName: geo.properties.name, x: e.clientX, y: e.clientY });
                   }}
@@ -468,7 +479,7 @@ export default function MapChart({
                   }}
                   style={{
                     default: { fill: "var(--map-land)", outline: "none", stroke: "var(--map-border)", strokeWidth: 0.5 },
-                    hover: { fill: "var(--accent-hover)", outline: "none" },
+                    hover: { fill: "var(--accent-hover)", outline: "none", cursor: onStateClick ? "pointer" : "default" },
                     pressed: { fill: "var(--accent-color)", outline: "none" },
                   }}
                 />

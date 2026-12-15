@@ -15,7 +15,7 @@ const ENABLE_PORTS = false;
 // Recargo estándar de grúa cuando el vehículo lleva mercadería/carga adentro (USD).
 const GRUA_RECARGO_CON_CARGA_USD = 50;
 
-const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute, onDestinationChange, mode = 'contenedor' }) => {
+const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute, onDestinationChange, mode = 'contenedor', mapSelectedState = null }) => {
   // Página de Vehículos: sin selector de espacio ni visualizador de contenedor/menaje
   const isVehicleMode = mode === 'vehiculos';
   // El porcentaje de margen sobre flete marítimo se administra desde Configuración (default 0%)
@@ -3697,6 +3697,19 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     }
   };
 
+  // Si el usuario hace clic en un estado del mapa de USA y el ZIP y la ciudad están en blanco,
+  // autocompletar el ZIP de la ciudad principal del estado, la ciudad y el estado automáticamente.
+  useEffect(() => {
+    if (!mapSelectedState || !mapSelectedState.name) return;
+    if (zipCode.trim() || city.trim()) return;
+    const targetName = String(mapSelectedState.name).trim().toLowerCase();
+    const stInfo = US_STATES_MAIN_ZIP.find(
+      (s) => s.name.toLowerCase() === targetName || s.abbr.toLowerCase() === targetName
+    );
+    if (!stInfo) return;
+    resolveZipCode(stInfo.zip, stInfo);
+  }, [mapSelectedState]);
+
   useEffect(() => {
     if (isZipResolved || city.trim().length < 3) {
       setPossibleStates([]);
@@ -4060,7 +4073,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#3fb950', fontSize: '0.95rem', background: 'rgba(35, 134, 54, 0.1)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
                 <CheckCircle2 size={16} />
-                <span>Detectado: <strong>{resolvedLocation}</strong></span>
+                <span>Detectado: <strong>{resolvedLocation}{zipCode ? ` · ZIP ${zipCode}` : ''}</strong></span>
               </div>
             )}
           </div>

@@ -13,6 +13,7 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [activeVehicles, setActiveVehicles] = useState([]);
   const [leftPanelWidth, setLeftPanelWidth] = useState(360);
+  const [mapSelectedState, setMapSelectedState] = useState(null);
 
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
   const [mobileTab, setMobileTab] = useState('form'); // 'form' | 'map'
@@ -163,6 +164,7 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <RateEngineDashboard 
             mode="contenedor"
+            mapSelectedState={mapSelectedState}
             onLocationFound={(loc) => {
               setUserLocation(loc);
               setHubLocations({ ports: [], centro: null });
@@ -344,6 +346,10 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
             isFilterPanelOpen={isFilterPanelOpen}
             setIsFilterPanelOpen={setIsFilterPanelOpen}
             initialCategory="fcl"
+            onStateClick={(stateName) => {
+              setMapSelectedState({ name: stateName, ts: Date.now() });
+              if (isMobile) setMobileTab('form');
+            }}
           />
         </div>
       </div>

@@ -13,6 +13,7 @@ export default function VehiclesScreen({ onNavigate, onBackToLanding, isLightMod
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [activeVehicles, setActiveVehicles] = useState([]);
   const [leftPanelWidth, setLeftPanelWidth] = useState(360);
+  const [mapSelectedState, setMapSelectedState] = useState(null);
   
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 768 : false);
   const [mobileTab, setMobileTab] = useState('form'); // 'form' | 'map'
@@ -163,6 +164,7 @@ export default function VehiclesScreen({ onNavigate, onBackToLanding, isLightMod
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <RateEngineDashboard 
             mode="vehiculos"
+            mapSelectedState={mapSelectedState}
             onLocationFound={(loc) => {
               setUserLocation(loc);
               setHubLocations({ ports: [], centro: null });
@@ -345,6 +347,10 @@ export default function VehiclesScreen({ onNavigate, onBackToLanding, isLightMod
             isFilterPanelOpen={isFilterPanelOpen}
             setIsFilterPanelOpen={setIsFilterPanelOpen}
             initialCategory="roro"
+            onStateClick={(stateName) => {
+              setMapSelectedState({ name: stateName, ts: Date.now() });
+              if (isMobile) setMobileTab('form');
+            }}
           />
         </div>
       </div>
