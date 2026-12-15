@@ -4,6 +4,7 @@ import LandingPage from './components/LandingPage';
 import ContainerScreen from './components/ContainerScreen';
 import VehiclesScreen from './components/VehiclesScreen';
 import LeyCeroImpuestosScreen from './components/LeyCeroImpuestosScreen';
+import ConfiguracionAdminScreen from './components/ConfiguracionAdminScreen';
 import MapChart from './components/MapChart';
 import AgentPanel from './components/AgentPanel';
 import RateEngineDashboard from './components/RateEngineDashboard';
@@ -55,12 +56,14 @@ function App() {
   const HASH_TO_VIEW = {
     contenedores: 'contenedor',
     vehiculos: 'vehiculos',
-    'ley-cero-impuestos': 'ley_cero_impuestos'
+    'ley-cero-impuestos': 'ley_cero_impuestos',
+    configuracion: 'configuracion'
   };
   const VIEW_TO_HASH = {
     contenedor: 'contenedores',
     vehiculos: 'vehiculos',
-    ley_cero_impuestos: 'ley-cero-impuestos'
+    ley_cero_impuestos: 'ley-cero-impuestos',
+    configuracion: 'configuracion'
   };
   const viewFromHash = () => HASH_TO_VIEW[window.location.hash.replace(/^#\/?/, '')] || 'landing';
 
@@ -106,7 +109,7 @@ function App() {
   }, [isLightMode]);
 
   useEffect(() => {
-    if (currentView === 'landing') {
+    if (currentView === 'landing' || currentView === 'configuracion') {
       document.body.classList.add('landing-view');
       document.body.classList.remove('map-view');
       document.documentElement.style.overflowY = 'auto';
@@ -133,6 +136,7 @@ function App() {
           onNavigateToContenedor={() => setCurrentView('contenedor')}
           onNavigateToVehiculos={() => setCurrentView('vehiculos')}
           onNavigateToLeyCero={() => setCurrentView('ley_cero_impuestos')}
+          onNavigateToConfig={() => setCurrentView('configuracion')}
           isLightMode={isLightMode}
           onToggleLightMode={() => setIsLightMode(!isLightMode)}
         />
@@ -173,6 +177,16 @@ function App() {
           onBackToLanding={() => setCurrentView('landing')}
           isLightMode={isLightMode}
           onToggleLightMode={() => setIsLightMode(!isLightMode)}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  if (currentView === 'configuracion') {
+    return (
+      <ErrorBoundary>
+        <ConfiguracionAdminScreen
+          onBackToLanding={() => setCurrentView('landing')}
         />
       </ErrorBoundary>
     );

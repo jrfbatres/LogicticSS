@@ -496,6 +496,40 @@ class ProveedoresYardasController {
     }
   }
 
+  // PUT /api/v1/proveedores-yardas/flete-terrestre-sv/:id
+  static async actualizarFleteTerrestreSv(req, res) {
+    try {
+      const { id } = req.params;
+      const { tarifa_base_usd, precio_por_km_usd, margen_porcentaje, tarifa_minima_usd, notas } = req.body || {};
+      const result = await pool.query(
+        `UPDATE "LogicticSS".catalogo_flete_terrestre_sv
+         SET tarifa_base_usd = COALESCE($1, tarifa_base_usd),
+             precio_por_km_usd = COALESCE($2, precio_por_km_usd),
+             margen_porcentaje = COALESCE($3, margen_porcentaje),
+             tarifa_minima_usd = COALESCE($4, tarifa_minima_usd),
+             notas = COALESCE($5, notas),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $6
+         RETURNING *`,
+        [
+          tarifa_base_usd !== undefined ? parseFloat(tarifa_base_usd) : null,
+          precio_por_km_usd !== undefined ? parseFloat(precio_por_km_usd) : null,
+          margen_porcentaje !== undefined ? parseFloat(margen_porcentaje) : null,
+          tarifa_minima_usd !== undefined ? parseFloat(tarifa_minima_usd) : null,
+          notas ?? null,
+          id
+        ]
+      );
+      if (result.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Regla de flete terrestre no encontrada' });
+      }
+      res.json({ success: true, data: result.rows[0] });
+    } catch (err) {
+      console.error('[ProveedoresYardasController] actualizarFleteTerrestreSv error:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
   // GET /api/v1/proveedores-yardas/paises-destino
   static async listarPaisesDestino(req, res) {
     try {

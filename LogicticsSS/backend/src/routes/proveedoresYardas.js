@@ -1,37 +1,41 @@
 const express = require('express');
 const router = express.Router();
 const ProveedoresYardasController = require('../controllers/ProveedoresYardasController');
+const requireAdminJwt = require('../middleware/requireAdminJwt');
 
-// Listar todo (proveedores + yardas + precios, incluyendo deshabilitados)
-router.get('/', ProveedoresYardasController.listarTodo);
+// Listar todo (proveedores + yardas + precios + cargos + flete terrestre SV) — protegido por JWT Admin
+router.get('/', requireAdminJwt, ProveedoresYardasController.listarTodo);
 
-// Yardas habilitadas de proveedores habilitados (ordenadas por cercanía si viene lat/lng)
+// Yardas habilitadas de proveedores habilitados (público para cotizadores)
 router.get('/cercanas', ProveedoresYardasController.listarYardasHabilitadas);
 
-// CRUD Proveedores
-router.post('/proveedores', ProveedoresYardasController.crearProveedor);
-router.patch('/proveedores/:id', ProveedoresYardasController.actualizarProveedor);
+// CRUD Proveedores (Admin JWT)
+router.post('/proveedores', requireAdminJwt, ProveedoresYardasController.crearProveedor);
+router.patch('/proveedores/:id', requireAdminJwt, ProveedoresYardasController.actualizarProveedor);
 
-// CRUD Yardas
-router.post('/yardas', ProveedoresYardasController.crearYarda);
-router.patch('/yardas/:id', ProveedoresYardasController.actualizarYarda);
+// CRUD Yardas (Admin JWT)
+router.post('/yardas', requireAdminJwt, ProveedoresYardasController.crearYarda);
+router.patch('/yardas/:id', requireAdminJwt, ProveedoresYardasController.actualizarYarda);
 
-// Guardar/actualizar precio por yarda y tipo ('pallet', '10', '20', '40')
-router.put('/tarifas', ProveedoresYardasController.guardarTarifa);
+// Guardar/actualizar precio por yarda y tipo ('pallet', '10', '20', '40', '45', '40_nor') (Admin JWT)
+router.put('/tarifas', requireAdminJwt, ProveedoresYardasController.guardarTarifa);
 
-// Actualizar precio de vehículo por yarda y categoría
-router.put('/tarifas-vehiculos', ProveedoresYardasController.guardarTarifaVehiculo);
+// Actualizar precio de vehículo por yarda y categoría (Admin JWT)
+router.put('/tarifas-vehiculos', requireAdminJwt, ProveedoresYardasController.guardarTarifaVehiculo);
 
-// Actualizar cargo global (aduana, placas, servicios)
-router.put('/cargos/:clave', ProveedoresYardasController.actualizarCargo);
+// Actualizar cargo global (aduana, menaje, placas, servicios) (Admin JWT)
+router.put('/cargos/:clave', requireAdminJwt, ProveedoresYardasController.actualizarCargo);
 
-// Países destino para cotización de vehículos (El Salvador, Guatemala, etc.)
+// Actualizar regla de flete terrestre El Salvador (Admin JWT)
+router.put('/flete-terrestre-sv/:id', requireAdminJwt, ProveedoresYardasController.actualizarFleteTerrestreSv);
+
+// Países destino para cotización de vehículos (público GET, Admin JWT escritura)
 router.get('/paises-destino', ProveedoresYardasController.listarPaisesDestino);
-router.post('/paises-destino', ProveedoresYardasController.crearPaisDestino);
-router.patch('/paises-destino/:id', ProveedoresYardasController.actualizarPaisDestino);
+router.post('/paises-destino', requireAdminJwt, ProveedoresYardasController.crearPaisDestino);
+router.patch('/paises-destino/:id', requireAdminJwt, ProveedoresYardasController.actualizarPaisDestino);
 
-// Cotizaciones guardadas (Contenedores y Vehículos)
-router.get('/cotizaciones', ProveedoresYardasController.listarCotizaciones);
+// Cotizaciones guardadas (público POST desde cotizador, Admin JWT GET para historial)
+router.get('/cotizaciones', requireAdminJwt, ProveedoresYardasController.listarCotizaciones);
 router.post('/cotizaciones', ProveedoresYardasController.guardarCotizacion);
 
 module.exports = router;

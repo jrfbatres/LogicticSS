@@ -73,6 +73,10 @@ app.use('/api/v1/expedientes', expedientesRoutes);
 const proveedoresYardasRoutes = require('./routes/proveedoresYardas');
 app.use('/api/v1/proveedores-yardas', proveedoresYardasRoutes);
 
+// Autenticación JWT de Administrador
+const authRoutes = require('./routes/auth');
+app.use('/api/v1/auth', authRoutes);
+
 // Configuración editable en tiempo real de la Página Principal + imágenes subidas
 app.use('/uploads/landing', express.static(path.join(__dirname, '..', 'uploads', 'landing')));
 const landingConfigRoutes = require('./routes/landingConfig');

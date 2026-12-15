@@ -12,6 +12,7 @@ import {
   Menu,
   X,
   Settings,
+  Lock,
   CheckCircle2,
   Map as MapIcon,
   Bot
@@ -122,7 +123,8 @@ export default function LandingPage({
   onNavigate,
   onNavigateToContenedor,
   onNavigateToVehiculos,
-  onNavigateToLeyCero
+  onNavigateToLeyCero,
+  onNavigateToConfig
 }) {
   const [config, setConfig] = useState(DEFAULT_LANDING_CONFIG);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -355,6 +357,29 @@ export default function LandingPage({
                 </button>
               </>
             )}
+
+            {/* Botón discreto para Panel de Configuración (Tarifas y Costos — Admin JWT) */}
+            <button
+              type="button"
+              onClick={() => (onNavigateToConfig ? onNavigateToConfig() : (window.location.hash = '#/configuracion'))}
+              title="Configuración de tarifas y costos (Admin)"
+              aria-label="Configuración de tarifas y costos"
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '9999px',
+                border: `1px solid ${PALETTE.borderIce}`,
+                background: PALETTE.iceBlueSoft,
+                color: PALETTE.primary,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              <Lock size={16} />
+            </button>
 
             {/* Botón discreto para abrir el Editor en Tiempo Real */}
             <button
