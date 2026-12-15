@@ -102,10 +102,28 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     } catch {}
     return { nombre: '', telefono: '' };
   });
+  const [leadConfirmedThisSession, setLeadConfirmedThisSession] = useState(false);
   const [showPreQuoteLeadModal, setShowPreQuoteLeadModal] = useState(false);
   const [leadNameInput, setLeadNameInput] = useState('');
   const [leadPhoneInput, setLeadPhoneInput] = useState('');
   const [leadError, setLeadError] = useState('');
+  const supportsContactPicker = typeof navigator !== 'undefined' && 'contacts' in navigator && typeof window !== 'undefined' && 'ContactsManager' in window;
+
+  const handlePickMobileContact = async () => {
+    try {
+      if (!supportsContactPicker) return;
+      const picked = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      if (Array.isArray(picked) && picked.length > 0) {
+        const c = picked[0];
+        if (Array.isArray(c.name) && c.name[0] && !leadNameInput.trim()) {
+          setLeadNameInput(String(c.name[0]).trim());
+        }
+        if (Array.isArray(c.tel) && c.tel[0]) {
+          setLeadPhoneInput(String(c.tel[0]).trim());
+        }
+      }
+    } catch {}
+  };
   const [lastAutoSavedId, setLastAutoSavedId] = useState(null);
   const autoSavedFingerprintsRef = useRef(new Set());
 
@@ -132,7 +150,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   };
 
   const handleGoToCotizarStep = () => {
-    if (leadContact.nombre && leadContact.telefono) {
+    if (leadConfirmedThisSession && leadContact.nombre && leadContact.telefono) {
       setContainerStep(4);
     } else {
       openPreQuoteLeadPopup();
@@ -159,6 +177,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     try {
       localStorage.setItem('tss_quote_client_contact', JSON.stringify(nextContact));
     } catch {}
+    setLeadConfirmedThisSession(true);
     setShowPreQuoteLeadModal(false);
     setContainerStep(4);
   };
@@ -1397,6 +1416,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     aduana_vehiculo: 18,
     aduana_descarga: 70,
     aduana_descarga_vehiculo_contenedor: 100,
+    ayudante_descarga_sv_usd: 25,
     aduana_tramite_vehiculo: 60,
     aduana_tramite_menaje: 55,
     aduana_conteo_menaje: 20,
@@ -1583,6 +1603,19 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     ];
     if (descarga > 0) {
       transporteRubros.push({ concepto: `Descarga (${labelTipo})`, monto: descarga });
+    }
+    if (!isVehicleMode && destCod === 'SV' && tipoActivo !== 'pallet') {
+      const numAyudantes = (tipoActivo === '40' || tipoActivo === '40_nor' || tipoActivo === '45')
+        ? 4
+        : ((tipoActivo === '20' || tipoActivo === '10') ? 2 : 0);
+      const costoAyudante = Number(cfg.ayudante_descarga_sv_usd ?? 25);
+      const totalAyudantes = Number((numAyudantes * costoAyudante).toFixed(2));
+      if (numAyudantes > 0 && totalAyudantes > 0) {
+        transporteRubros.push({
+          concepto: `Ayudantes de descarga (${numAyudantes} ayudantes × ${costoAyudante.toFixed(2)})`,
+          monto: totalAyudantes
+        });
+      }
     }
     if (!isVehicleMode && destCod === 'SV' && svAduanaRoute && svAduanaRoute.distance_km !== null && svAduanaRoute.distance_km !== undefined) {
       const km = Number(svAduanaRoute.distance_km);
@@ -6036,9 +6069,29 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: '4px' }}>
-                    Teléfono / WhatsApp *
-                  </label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '4px' }}>
+                    <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700 }}>
+                      Teléfono / WhatsApp *
+                    </label>
+                    {supportsContactPicker && (
+                      <button
+                        type="button"
+                        onClick={handlePickMobileContact}
+                        style={{
+                          background: 'rgba(37, 99, 235, 0.1)',
+                          color: '#2563eb',
+                          border: '1px solid rgba(37, 99, 235, 0.3)',
+                          borderRadius: '6px',
+                          padding: '0.2rem 0.5rem',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📱 Usar número del teléfono
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="tel"
                     name="tel"

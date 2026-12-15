@@ -19,6 +19,7 @@ const CARGOS_GRUPOS = [
       { clave: 'aduana_multa_mala_declaracion', label: 'Multa por mala declaración (reembolsable)' },
       { clave: 'aduana_descarga', label: 'Gestión y papeleo de desaduanaje (guía y póliza)' },
       { clave: 'aduana_descarga_vehiculo_contenedor', label: 'Descarga de Vehículo de Contenedor' },
+      { clave: 'ayudante_descarga_sv_usd', label: "Ayudante de descarga c/u — El Salvador (4 en 40', 2 en 20'/10')" },
       { clave: 'aduana_vehiculo', label: 'Tasa aduanal de vehículo' },
       { clave: 'aduana_tramite_vehiculo', label: 'Trámite de vehículo — póliza y características' }
     ]
