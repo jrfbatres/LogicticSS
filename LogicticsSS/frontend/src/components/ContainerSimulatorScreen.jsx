@@ -602,10 +602,10 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
   // RENDERIZADOR 3D ISOMÉTRICO (SVG)
   // =========================================================================
   const render3DView = () => {
-    const W_SVG = 860;
-    const H_SVG = 470;
+    const W_SVG = 880;
+    const H_SVG = 500;
     // Escala dinámica para que 10', 20' y 40' llenen bien el lienzo
-    const scale = containerSize === '40' ? 14.5 : (containerSize === '20' ? 24.5 : 34);
+    const scale = containerSize === '40' ? 14.0 : (containerSize === '20' ? 23.0 : 30.5);
     const cosA = 0.86;
     const sinA = 0.42;
 
@@ -629,8 +629,8 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     const maxX = Math.max(...corners.map((c) => c[0]));
     const minY = Math.min(...corners.map((c) => c[1]));
     const maxY = Math.max(...corners.map((c) => c[1]));
-    const ox = (W_SVG - (maxX - minX)) / 2 - minX;
-    const oy = (H_SVG - (maxY - minY)) / 2 - minY + 10;
+    const ox = (W_SVG - (maxX - minX)) / 2 - minX + 10;
+    const oy = (H_SVG - (maxY - minY)) / 2 - minY - 8;
 
     const p = (x, y, z) => {
       const [ix, iy] = proj(x, y, z);
@@ -699,26 +699,107 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           />
         ))}
 
-        {/* Etiqueta FONDO y PUERTAS */}
+        {/* EJE ALTO (vertical a la izquierda del frente) */}
+        {(() => {
+          const [x1, y1] = proj(0, container.W, 0);
+          const [x2, y2] = proj(0, container.W, container.H);
+          const ax = x1 + ox - 26;
+          const ay1 = y1 + oy;
+          const ay2 = y2 + oy;
+          const midY = (ay1 + ay2) / 2;
+          return (
+            <g style={{ pointerEvents: 'none' }}>
+              <line x1={x1 + ox - 6} y1={ay1} x2={ax - 4} y2={ay1} stroke="#d97706" strokeWidth="1" strokeDasharray="2 2" />
+              <line x1={x2 + ox - 6} y1={ay2} x2={ax - 4} y2={ay2} stroke="#d97706" strokeWidth="1" strokeDasharray="2 2" />
+              <line x1={ax} y1={ay1} x2={ax} y2={ay2} stroke="#d97706" strokeWidth="2" />
+              <circle cx={ax} cy={ay1} r="3" fill="#d97706" />
+              <circle cx={ax} cy={ay2} r="3" fill="#d97706" />
+              <g transform={`translate(${ax - 12}, ${midY}) rotate(-90)`}>
+                <rect x="-54" y="-10" width="108" height="20" rx="5" fill="#fffbeb" stroke="#d97706" strokeWidth="1.2" />
+                <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#b45309">
+                  ALTO: {fmtLen(container.H)}
+                </text>
+              </g>
+            </g>
+          );
+        })()}
+
+        {/* EJE LARGO (borde inferior frontal) */}
+        {(() => {
+          const [x1, y1] = proj(0, container.W, 0);
+          const [x2, y2] = proj(container.L, container.W, 0);
+          const lx1 = x1 + ox - 10;
+          const ly1 = y1 + oy + 22;
+          const lx2 = x2 + ox - 10;
+          const ly2 = y2 + oy + 22;
+          const midX = (lx1 + lx2) / 2;
+          const midY = (ly1 + ly2) / 2;
+          const angle = (Math.atan2(ly2 - ly1, lx2 - lx1) * 180) / Math.PI;
+          return (
+            <g style={{ pointerEvents: 'none' }}>
+              <line x1={x1 + ox} y1={y1 + oy + 4} x2={lx1} y2={ly1 + 4} stroke="#1d4ed8" strokeWidth="1" strokeDasharray="2 2" />
+              <line x1={x2 + ox} y1={y2 + oy + 4} x2={lx2} y2={ly2 + 4} stroke="#1d4ed8" strokeWidth="1" strokeDasharray="2 2" />
+              <line x1={lx1} y1={ly1} x2={lx2} y2={ly2} stroke="#1d4ed8" strokeWidth="2" />
+              <circle cx={lx1} cy={ly1} r="3" fill="#1d4ed8" />
+              <circle cx={lx2} cy={ly2} r="3" fill="#1d4ed8" />
+              <g transform={`translate(${midX}, ${midY + 14}) rotate(${angle.toFixed(1)})`}>
+                <rect x="-62" y="-10" width="124" height="20" rx="5" fill="#eff6ff" stroke="#1d4ed8" strokeWidth="1.2" />
+                <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#1e3a8a">
+                  LARGO: {fmtLen(container.L)}
+                </text>
+              </g>
+            </g>
+          );
+        })()}
+
+        {/* EJE ANCHO (borde inferior derecho - lado puertas) */}
+        {(() => {
+          const [x1, y1] = proj(container.L, container.W, 0);
+          const [x2, y2] = proj(container.L, 0, 0);
+          const wx1 = x1 + ox + 16;
+          const wy1 = y1 + oy + 14;
+          const wx2 = x2 + ox + 16;
+          const wy2 = y2 + oy + 14;
+          const midX = (wx1 + wx2) / 2;
+          const midY = (wy1 + wy2) / 2;
+          const angle = (Math.atan2(wy2 - wy1, wx2 - wx1) * 180) / Math.PI;
+          return (
+            <g style={{ pointerEvents: 'none' }}>
+              <line x1={x1 + ox + 4} y1={y1 + oy + 4} x2={wx1 + 4} y2={wy1 + 4} stroke="#0f766e" strokeWidth="1" strokeDasharray="2 2" />
+              <line x1={x2 + ox + 4} y1={y2 + oy + 4} x2={wx2 + 4} y2={wy2 + 4} stroke="#0f766e" strokeWidth="1" strokeDasharray="2 2" />
+              <line x1={wx1} y1={wy1} x2={wx2} y2={wy2} stroke="#0f766e" strokeWidth="2" />
+              <circle cx={wx1} cy={wy1} r="3" fill="#0f766e" />
+              <circle cx={wx2} cy={wy2} r="3" fill="#0f766e" />
+              <g transform={`translate(${midX + 18}, ${midY + 12}) rotate(${angle.toFixed(1)})`}>
+                <rect x="-58" y="-10" width="116" height="20" rx="5" fill="#f0fdfa" stroke="#0f766e" strokeWidth="1.2" />
+                <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#0f766e">
+                  ANCHO: {fmtLen(container.W)}
+                </text>
+              </g>
+            </g>
+          );
+        })()}
+
+        {/* Etiquetas discretas FONDO y PUERTAS */}
         <text
-          x={Number(p(0, container.W / 2, container.H + 0.5).split(',')[0])}
-          y={Number(p(0, container.W / 2, container.H + 0.5).split(',')[1])}
+          x={Number(p(0, container.W / 2, container.H + 0.65).split(',')[0])}
+          y={Number(p(0, container.W / 2, container.H + 0.65).split(',')[1])}
           textAnchor="middle"
-          fontSize="11"
+          fontSize="10"
           fontWeight="800"
-          fill="#1e3a8a"
+          fill="#475569"
         >
-          FONDO ({fmtLen(container.W)} ancho × {fmtLen(container.H)} alto)
+          FONDO
         </text>
         <text
-          x={Number(p(container.L + 0.6, container.W / 2, 0).split(',')[0])}
-          y={Number(p(container.L + 0.6, container.W / 2, 0).split(',')[1]) + 14}
+          x={Number(p(container.L, container.W / 2, container.H + 0.65).split(',')[0])}
+          y={Number(p(container.L, container.W / 2, container.H + 0.65).split(',')[1])}
           textAnchor="middle"
-          fontSize="11"
+          fontSize="10"
           fontWeight="800"
           fill="#0f766e"
         >
-          🚪 PUERTAS ({fmtLen(container.L)} largo)
+          🚪 PUERTAS
         </text>
 
         {/* Objetos 3D apilados */}
