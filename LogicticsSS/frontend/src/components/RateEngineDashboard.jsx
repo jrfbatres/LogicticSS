@@ -1588,9 +1588,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         return null;
       }
       flete = Number(tarifa.precio_usd);
-      descarga = tarifa.descarga_usd !== null && tarifa.descarga_usd !== undefined
-        ? Number(tarifa.descarga_usd)
-        : 60;
+      descarga = (destCod === 'GT_CITY' || destCod === 'GT_PB')
+        ? 0
+        : (tarifa.descarga_usd !== null && tarifa.descarga_usd !== undefined
+            ? Number(tarifa.descarga_usd)
+            : 60);
     }
 
     const maritimeMarkupFactor = 1 + (Number(cfg.margen_flete_maritimo_pct ?? 0) / 100);
