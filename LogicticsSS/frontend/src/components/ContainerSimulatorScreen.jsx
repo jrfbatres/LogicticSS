@@ -333,9 +333,11 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
   const [statusMsg, setStatusMsg] = useState('');
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
 
-  // Dragging state en Vista Planta (2D Top)
+  // Dragging state en Vista Planta (2D Top) y Vista 3D Isométrica
   const topSvgRef = useRef(null);
+  const isoSvgRef = useRef(null);
   const [dragState, setDragState] = useState(null);
+  const [drag3DState, setDrag3DState] = useState(null);
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth <= 900);
@@ -570,6 +572,77 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     }
   };
 
+  // Conversión inversa de coordenadas de pantalla -> (x, y) en pies dentro de la Vista 3D Isométrica
+  const get3DFloorCoords = (clientX, clientY, zPlane = 0) => {
+    const svg = isoSvgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    const W_SVG = 880;
+    const H_SVG = 500;
+    const scale = containerSize === '40' ? 14.0 : (containerSize === '20' ? 23.0 : 30.5);
+    const cosA = 0.86;
+    const sinA = 0.42;
+    const projLocal = (x, y, z) => [
+      (x - y * 1.15) * cosA * scale,
+      (x * 0.55 + y * 0.72) * sinA * scale - z * scale * 0.92
+    ];
+    const corners = [
+      projLocal(0, 0, 0),
+      projLocal(container.L, 0, 0),
+      projLocal(0, container.W, 0),
+      projLocal(container.L, container.W, 0),
+      projLocal(0, 0, container.H),
+      projLocal(container.L, container.W, container.H)
+    ];
+    const minX = Math.min(...corners.map((c) => c[0]));
+    const maxX = Math.max(...corners.map((c) => c[0]));
+    const minY = Math.min(...corners.map((c) => c[1]));
+    const maxY = Math.max(...corners.map((c) => c[1]));
+    const ox = (W_SVG - (maxX - minX)) / 2 - minX + 10;
+    const oy = (H_SVG - (maxY - minY)) / 2 - minY - 8;
+
+    const sx = ((clientX - rect.left) / rect.width) * W_SVG;
+    const sy = ((clientY - rect.top) / rect.height) * H_SVG;
+    const dx = (sx - ox) / (cosA * scale);
+    const dy = (sy - oy + zPlane * scale * 0.92) / (sinA * scale);
+    const det = 1.3525; // 1 * 0.72 - (-1.15) * 0.55
+    const fx = (0.72 * dx + 1.15 * dy) / det;
+    const fy = (-0.55 * dx + 1.0 * dy) / det;
+    return { fx, fy };
+  };
+
+  const handle3DPointerDown = (e, item) => {
+    e.stopPropagation();
+    setSelectedUid(item.uid);
+    const pt = get3DFloorCoords(e.clientX, e.clientY, item.z || 0);
+    if (!pt) return;
+    setDrag3DState({ uid: item.uid, offX: pt.fx - item.x, offY: pt.fy - item.y, zPlane: item.z || 0 });
+  };
+
+  const handle3DPointerMove = (e) => {
+    if (!drag3DState) return;
+    const pt = get3DFloorCoords(e.clientX, e.clientY, drag3DState.zPlane);
+    if (!pt) return;
+    const moving = items.find((it) => it.uid === drag3DState.uid);
+    if (!moving) return;
+    const d = getDims(moving);
+    const rawX = pt.fx - drag3DState.offX;
+    const rawY = pt.fy - drag3DState.offY;
+    const nx = Number(Math.min(Math.max(0, Math.round(rawX * 4) / 4), Math.max(0, container.L - d.l)).toFixed(2));
+    const ny = Number(Math.min(Math.max(0, Math.round(rawY * 4) / 4), Math.max(0, container.W - d.w)).toFixed(2));
+    const nz = findSupportZ(nx, ny, d, items, moving.uid, container.H);
+    if (nz !== null) {
+      setItems((prev) => prev.map((it) => (it.uid === moving.uid ? { ...it, x: nx, y: ny, z: nz } : it)));
+    }
+  };
+
+  const handle3DPointerUp = () => {
+    if (drag3DState) {
+      setDrag3DState(null);
+      setItems((prev) => settleGravity(prev, container));
+    }
+  };
+
   // Métricas en vivo
   const stats = useMemo(() => {
     let usedVolFt3 = 0;
@@ -659,9 +732,17 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     }
 
     return (
+      <div style={{ width: '100%' }}>
+        <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.35rem', textAlign: 'center', fontWeight: 600 }}>
+          ✋ Arrastra cualquier objeto con el mouse para moverlo o apilarlo · Toca un objeto para ver sus botones de <strong>↻ Girar Horizontal</strong> y <strong>↕ Parar Vertical</strong>.
+        </div>
       <svg
+        ref={isoSvgRef}
         viewBox={`0 0 ${W_SVG} ${H_SVG}`}
-        style={{ width: '100%', height: '100%', maxHeight: '470px', display: 'block', userSelect: 'none' }}
+        style={{ width: '100%', height: '100%', maxHeight: '490px', display: 'block', userSelect: 'none', touchAction: 'none' }}
+        onPointerMove={handle3DPointerMove}
+        onPointerUp={handle3DPointerUp}
+        onPointerLeave={handle3DPointerUp}
         onClick={() => setSelectedUid(null)}
       >
         <defs>
@@ -882,11 +963,12 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           return (
             <g
               key={it.uid}
+              onPointerDown={(e) => handle3DPointerDown(e, it)}
               onClick={(e) => {
                 e.stopPropagation();
                 setSelectedUid(it.uid);
               }}
-              style={{ cursor: 'pointer' }}
+              style={{ cursor: drag3DState?.uid === it.uid ? 'grabbing' : 'grab' }}
             >
               {/* Caras base 3D */}
               <polygon
@@ -1113,7 +1195,55 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           strokeOpacity="0.6"
           style={{ pointerEvents: 'none' }}
         />
+
+        {/* Botones flotantes de giro (↻ horizontal, ↕ vertical) sobre el objeto seleccionado en 3D */}
+        {selectedItem && (() => {
+          const sd = getDims(selectedItem);
+          const [bx, by] = proj(selectedItem.x + sd.l / 2, selectedItem.y + sd.w / 2, selectedItem.z + sd.h);
+          const anchorX = Math.min(W_SVG - 62, Math.max(62, bx + ox));
+          const anchorY = Math.max(24, by + oy - 24);
+          return (
+            <g transform={`translate(${anchorX}, ${anchorY})`}>
+              {/* Cápsula de fondo */}
+              <rect x="-54" y="-17" width="108" height="34" rx="17" fill="#0f172a" fillOpacity="0.88" stroke="#facc15" strokeWidth="1.5" />
+              {/* Botón Girar 90° Horizontal */}
+              <g
+                transform="translate(-32, 0)"
+                style={{ cursor: 'pointer' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); handleRotateSelected(); }}
+              >
+                <title>Girar 90° (Horizontal)</title>
+                <circle r="13" fill="#2563eb" stroke="#ffffff" strokeWidth="1.2" />
+                <text y="5" textAnchor="middle" fontSize="14" fontWeight="900" fill="#ffffff">↻</text>
+              </g>
+              {/* Botón Girar Vertical / Horizontal */}
+              <g
+                transform="translate(0, 0)"
+                style={{ cursor: 'pointer' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); handleToggleVerticalSelected(); }}
+              >
+                <title>{selectedItem.vertical ? 'Acostar Horizontal' : 'Parar Vertical'}</title>
+                <circle r="13" fill={selectedItem.vertical ? '#16a34a' : '#0891b2'} stroke="#ffffff" strokeWidth="1.2" />
+                <text y="5" textAnchor="middle" fontSize="14" fontWeight="900" fill="#ffffff">↕</text>
+              </g>
+              {/* Botón Quitar */}
+              <g
+                transform="translate(32, 0)"
+                style={{ cursor: 'pointer' }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); handleDeleteSelected(); }}
+              >
+                <title>Quitar objeto</title>
+                <circle r="13" fill="#dc2626" stroke="#ffffff" strokeWidth="1.2" />
+                <text y="4" textAnchor="middle" fontSize="12" fontWeight="900" fill="#ffffff">✕</text>
+              </g>
+            </g>
+          );
+        })()}
       </svg>
+      </div>
     );
   };
 
@@ -1220,6 +1350,48 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                     V
                   </text>
                 )}
+              </g>
+            );
+          })}
+
+          {/* Botones flotantes de giro (↻ horizontal, ↕ vertical) sobre el objeto seleccionado en Planta */}
+          {selectedItem && (() => {
+            const sd = getDims(selectedItem);
+            const anchorX = Math.min(vbW - 60, Math.max(60, sx(selectedItem.x + sd.l / 2)));
+            const anchorY = Math.max(20, sy(selectedItem.y) - 18);
+            return (
+              <g transform={`translate(${anchorX}, ${anchorY})`}>
+                <rect x="-46" y="-14" width="92" height="28" rx="14" fill="#0f172a" fillOpacity="0.9" stroke="#facc15" strokeWidth="1.4" />
+                <g
+                  transform="translate(-26, 0)"
+                  style={{ cursor: 'pointer' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); handleRotateSelected(); }}
+                >
+                  <title>Girar 90° (Horizontal)</title>
+                  <circle r="11" fill="#2563eb" stroke="#ffffff" strokeWidth="1" />
+                  <text y="4" textAnchor="middle" fontSize="13" fontWeight="900" fill="#ffffff">↻</text>
+                </g>
+                <g
+                  transform="translate(0, 0)"
+                  style={{ cursor: 'pointer' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); handleToggleVerticalSelected(); }}
+                >
+                  <title>{selectedItem.vertical ? 'Acostar Horizontal' : 'Parar Vertical'}</title>
+                  <circle r="11" fill={selectedItem.vertical ? '#16a34a' : '#0891b2'} stroke="#ffffff" strokeWidth="1" />
+                  <text y="4" textAnchor="middle" fontSize="13" fontWeight="900" fill="#ffffff">↕</text>
+                </g>
+                <g
+                  transform="translate(26, 0)"
+                  style={{ cursor: 'pointer' }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); handleDeleteSelected(); }}
+                >
+                  <title>Quitar objeto</title>
+                  <circle r="11" fill="#dc2626" stroke="#ffffff" strokeWidth="1" />
+                  <text y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffffff">✕</text>
+                </g>
               </g>
             );
           })}
