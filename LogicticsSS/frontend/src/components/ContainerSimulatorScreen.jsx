@@ -925,7 +925,28 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           const isTv = it.id === 'tv_43' || it.id === 'tv_55' || it.id === 'tv_75' || it.id === 'tv_85';
           const isCaja = it.id.startsWith('caja_');
           const isCama = it.id.startsWith('cama_');
-          const isRealistic = isRefriSencillo || isRefriDoble || isCocina || isLavadora || isSecadora || isTv;
+          const isSofa = it.id === 'sofa_3' || it.id === 'sofa_2' || it.id === 'sillon';
+          const isRealistic = isRefriSencillo || isRefriDoble || isCocina || isLavadora || isSecadora || isTv || isSofa || isCama;
+
+          // Helper para dibujar sub-bloques 3D en coordenadas locales normalizadas (0..1) dentro del objeto
+          const drawSubBox = (u1, v1, w1, u2, v2, w2, cFront, cRight, cTop, strokeC = '#0f172a', sw = 0.7) => {
+            const x1 = it.x + u1 * d.l;
+            const x2 = it.x + u2 * d.l;
+            const y1 = it.y + v1 * d.w;
+            const y2 = it.y + v2 * d.w;
+            const z1 = it.z + w1 * d.h;
+            const z2 = it.z + w2 * d.h;
+            const sf = `${p(x1, y2, z1)} ${p(x2, y2, z1)} ${p(x2, y2, z2)} ${p(x1, y2, z2)}`;
+            const sr = `${p(x2, y1, z1)} ${p(x2, y2, z1)} ${p(x2, y2, z2)} ${p(x2, y1, z2)}`;
+            const st = `${p(x1, y1, z2)} ${p(x2, y1, z2)} ${p(x2, y2, z2)} ${p(x1, y2, z2)}`;
+            return (
+              <g>
+                <polygon points={sf} fill={cFront} stroke={strokeC} strokeWidth={sw} />
+                <polygon points={sr} fill={cRight} stroke={strokeC} strokeWidth={sw} />
+                <polygon points={st} fill={cTop} stroke={strokeC} strokeWidth={sw} />
+              </g>
+            );
+          };
 
           // Colores realistas por tipo de objeto
           let frontFill = shadeHex(it.color, -18);
@@ -970,25 +991,29 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
               }}
               style={{ cursor: drag3DState?.uid === it.uid ? 'grabbing' : 'grab' }}
             >
-              {/* Caras base 3D */}
-              <polygon
-                points={frontFace}
-                fill={frontFill}
-                stroke={isSel ? '#facc15' : '#0f172a'}
-                strokeWidth={isSel ? 2.4 : 0.9}
-              />
-              <polygon
-                points={rightFace}
-                fill={rightFill}
-                stroke={isSel ? '#facc15' : '#0f172a'}
-                strokeWidth={isSel ? 2.4 : 0.9}
-              />
-              <polygon
-                points={topFace}
-                fill={topFill}
-                stroke={isSel ? '#facc15' : '#0f172a'}
-                strokeWidth={isSel ? 2.4 : 0.9}
-              />
+              {/* Caras base 3D (para sofás y camas horizontales se dibujan con geometría 3D propia) */}
+              {!(isSofa && !it.vertical) && !(isCama && !it.vertical) && (
+                <>
+                  <polygon
+                    points={frontFace}
+                    fill={frontFill}
+                    stroke={isSel ? '#facc15' : '#0f172a'}
+                    strokeWidth={isSel ? 2.4 : 0.9}
+                  />
+                  <polygon
+                    points={rightFace}
+                    fill={rightFill}
+                    stroke={isSel ? '#facc15' : '#0f172a'}
+                    strokeWidth={isSel ? 2.4 : 0.9}
+                  />
+                  <polygon
+                    points={topFace}
+                    fill={topFill}
+                    stroke={isSel ? '#facc15' : '#0f172a'}
+                    strokeWidth={isSel ? 2.4 : 0.9}
+                  />
+                </>
+              )}
 
               {/* 1. REFRIGERADOR SENCILLO / MINI (acero inoxidable + 2 puertas + manijas) */}
               {isRefriSencillo && (
@@ -1139,11 +1164,138 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                 </g>
               )}
 
-              {/* Detalle de almohadas en camas horizontales */}
-              {isCama && !it.vertical && (
+              {/* 7. SOFÁS Y SILLONES 3D REALISTAS (respaldo, brazos, cojines de asiento y base de madera) */}
+              {isSofa && !it.vertical && (() => {
+                const cMain = it.id === 'sofa_3' ? '#0f766e' : (it.id === 'sofa_2' ? '#1d4ed8' : '#7c3aed');
+                const cFront = shadeHex(cMain, -10);
+                const cRight = shadeHex(cMain, -28);
+                const cTop = shadeHex(cMain, 18);
+                const cCushTop = shadeHex(cMain, 30);
+                const cCushFront = shadeHex(cMain, 4);
+                const selStroke = isSel ? '#facc15' : '#0f172a';
+                const selSw = isSel ? 1.8 : 0.7;
+                const seats = it.id === 'sofa_3' ? 3 : (it.id === 'sofa_2' ? 2 : 1);
+                const alongX = d.l >= d.w;
+                if (alongX) {
+                  // Sofá orientado a lo largo de X (respaldo atrás en y=0..0.30, brazos en x=0..0.13 y x=0.87..1)
+                  const seatW = (0.87 - 0.13) / seats;
+                  return (
+                    <g>
+                      {/* Base de madera */}
+                      {drawSubBox(0.02, 0.04, 0.0, 0.98, 0.96, 0.18, '#78350f', '#451a03', '#92400e', selStroke, selSw)}
+                      {/* Respaldo */}
+                      {drawSubBox(0.0, 0.0, 0.18, 1.0, 0.30, 1.0, cFront, cRight, cTop, selStroke, selSw)}
+                      {/* Brazo izquierdo */}
+                      {drawSubBox(0.0, 0.28, 0.18, 0.13, 0.98, 0.68, cFront, cRight, cTop, selStroke, selSw)}
+                      {/* Cojines de asiento */}
+                      {Array.from({ length: seats }).map((_, idx) => {
+                        const sx1 = 0.13 + idx * seatW;
+                        const sx2 = sx1 + seatW;
+                        return (
+                          <React.Fragment key={idx}>
+                            {drawSubBox(sx1 + 0.006, 0.29, 0.18, sx2 - 0.006, 0.98, 0.48, cCushFront, cRight, cCushTop, selStroke, 0.7)}
+                          </React.Fragment>
+                        );
+                      })}
+                      {/* Brazo derecho */}
+                      {drawSubBox(0.87, 0.28, 0.18, 1.0, 0.98, 0.68, cFront, cRight, cTop, selStroke, selSw)}
+                    </g>
+                  );
+                }
+                // Sofá rotado 90° (a lo largo de Y: respaldo en x=0..0.30, brazos en y=0..0.13 y y=0.87..1)
+                const seatW = (0.87 - 0.13) / seats;
+                return (
+                  <g>
+                    {drawSubBox(0.04, 0.02, 0.0, 0.96, 0.98, 0.18, '#78350f', '#451a03', '#92400e', selStroke, selSw)}
+                    {drawSubBox(0.0, 0.0, 0.18, 0.30, 1.0, 1.0, cFront, cRight, cTop, selStroke, selSw)}
+                    {drawSubBox(0.28, 0.0, 0.18, 0.98, 0.13, 0.68, cFront, cRight, cTop, selStroke, selSw)}
+                    {Array.from({ length: seats }).map((_, idx) => {
+                      const sy1 = 0.13 + idx * seatW;
+                      const sy2 = sy1 + seatW;
+                      return (
+                        <React.Fragment key={idx}>
+                          {drawSubBox(0.29, sy1 + 0.006, 0.18, 0.98, sy2 - 0.006, 0.48, cCushFront, cRight, cCushTop, selStroke, 0.7)}
+                        </React.Fragment>
+                      );
+                    })}
+                    {drawSubBox(0.28, 0.87, 0.18, 0.98, 1.0, 0.68, cFront, cRight, cTop, selStroke, selSw)}
+                  </g>
+                );
+              })()}
+
+              {/* Sofá parado verticalmente (se ven los cojines apilados y el respaldo al costado) */}
+              {isSofa && it.vertical && (
                 <g style={{ pointerEvents: 'none' }}>
-                  <polygon points={tQuad(0.06, 0.10, 0.24, 0.46)} fill="#dbeafe" stroke="#93c5fd" strokeWidth="0.7" />
-                  <polygon points={tQuad(0.06, 0.54, 0.24, 0.90)} fill="#dbeafe" stroke="#93c5fd" strokeWidth="0.7" />
+                  <polygon points={fQuad(0.04, 0.08, 0.32, 0.92)} fill={shadeHex(it.color, -32)} stroke="#0f172a" strokeWidth="0.7" />
+                  <polygon points={fQuad(0.34, 0.08, 0.94, 0.34)} fill={shadeHex(it.color, 22)} stroke="#0f172a" strokeWidth="0.7" />
+                  <polygon points={fQuad(0.34, 0.36, 0.94, 0.64)} fill={shadeHex(it.color, 22)} stroke="#0f172a" strokeWidth="0.7" />
+                  <polygon points={fQuad(0.34, 0.66, 0.94, 0.92)} fill={shadeHex(it.color, 22)} stroke="#0f172a" strokeWidth="0.7" />
+                </g>
+              )}
+
+              {/* 8. CAMAS 3D REALISTAS (base de madera, cabecera, colchón blanco, cubrecama y almohadas) */}
+              {isCama && !it.vertical && (() => {
+                const cQuilt = it.id === 'cama_king' ? '#3730a3' : (it.id === 'cama_queen' ? '#4f46e5' : (it.id === 'cama_full' ? '#0284c7' : '#0ea5e9'));
+                const cQFront = shadeHex(cQuilt, -12);
+                const cQRight = shadeHex(cQuilt, -28);
+                const cQTop = shadeHex(cQuilt, 16);
+                const selStroke = isSel ? '#facc15' : '#0f172a';
+                const selSw = isSel ? 1.8 : 0.7;
+                const twoPillows = it.id !== 'cama_twin';
+                const alongX = d.l >= d.w;
+                if (alongX) {
+                  return (
+                    <g>
+                      {/* Base de madera */}
+                      {drawSubBox(0.0, 0.0, 0.0, 1.0, 1.0, 0.34, '#92400e', '#78350f', '#b45309', selStroke, selSw)}
+                      {/* Cabecera */}
+                      {drawSubBox(0.0, 0.0, 0.34, 0.09, 1.0, 1.0, '#78350f', '#451a03', '#92400e', selStroke, selSw)}
+                      {/* Colchón blanco acolchado */}
+                      {drawSubBox(0.09, 0.03, 0.34, 0.98, 0.97, 0.76, '#e2e8f0', '#cbd5e1', '#ffffff', selStroke, 0.7)}
+                      {/* Cubrecama / Edredón en los 2/3 inferiores */}
+                      {drawSubBox(0.34, 0.01, 0.50, 0.99, 0.99, 0.80, cQFront, cQRight, cQTop, selStroke, 0.7)}
+                      {/* Sábana doblada blanca */}
+                      {drawSubBox(0.28, 0.02, 0.74, 0.36, 0.98, 0.82, '#f1f5f9', '#cbd5e1', '#ffffff', '#94a3b8', 0.6)}
+                      {/* Almohadas */}
+                      {twoPillows ? (
+                        <>
+                          {drawSubBox(0.11, 0.08, 0.76, 0.26, 0.46, 0.93, '#e0f2fe', '#bae6fd', '#ffffff', '#64748b', 0.6)}
+                          {drawSubBox(0.11, 0.54, 0.76, 0.26, 0.92, 0.93, '#e0f2fe', '#bae6fd', '#ffffff', '#64748b', 0.6)}
+                        </>
+                      ) : (
+                        drawSubBox(0.11, 0.16, 0.76, 0.26, 0.84, 0.93, '#e0f2fe', '#bae6fd', '#ffffff', '#64748b', 0.6)
+                      )}
+                    </g>
+                  );
+                }
+                // Cama rotada 90° (cabecera en y=0..0.09)
+                return (
+                  <g>
+                    {drawSubBox(0.0, 0.0, 0.0, 1.0, 1.0, 0.34, '#92400e', '#78350f', '#b45309', selStroke, selSw)}
+                    {drawSubBox(0.0, 0.0, 0.34, 1.0, 0.09, 1.0, '#78350f', '#451a03', '#92400e', selStroke, selSw)}
+                    {drawSubBox(0.03, 0.09, 0.34, 0.97, 0.98, 0.76, '#e2e8f0', '#cbd5e1', '#ffffff', selStroke, 0.7)}
+                    {drawSubBox(0.01, 0.34, 0.50, 0.99, 0.99, 0.80, cQFront, cQRight, cQTop, selStroke, 0.7)}
+                    {drawSubBox(0.02, 0.28, 0.74, 0.98, 0.36, 0.82, '#f1f5f9', '#cbd5e1', '#ffffff', '#94a3b8', 0.6)}
+                    {twoPillows ? (
+                      <>
+                        {drawSubBox(0.08, 0.11, 0.76, 0.46, 0.26, 0.93, '#e0f2fe', '#bae6fd', '#ffffff', '#64748b', 0.6)}
+                        {drawSubBox(0.54, 0.11, 0.76, 0.92, 0.26, 0.93, '#e0f2fe', '#bae6fd', '#ffffff', '#64748b', 0.6)}
+                      </>
+                    ) : (
+                      drawSubBox(0.16, 0.11, 0.76, 0.84, 0.26, 0.93, '#e0f2fe', '#bae6fd', '#ffffff', '#64748b', 0.6)
+                    )}
+                  </g>
+                );
+              })()}
+
+              {/* Cama / Colchón parado verticalmente contra la pared (acolchado blanco con rombos) */}
+              {isCama && it.vertical && (
+                <g style={{ pointerEvents: 'none' }}>
+                  <polygon points={fQuad(0.06, 0.04, 0.94, 0.96)} fill="#f8fafc" stroke="#94a3b8" strokeWidth="0.9" />
+                  <polyline points={`${fPt(0.12, 0.25)} ${fPt(0.88, 0.25)}`} stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="3 3" />
+                  <polyline points={`${fPt(0.12, 0.50)} ${fPt(0.88, 0.50)}`} stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="3 3" />
+                  <polyline points={`${fPt(0.12, 0.75)} ${fPt(0.88, 0.75)}`} stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="3 3" />
+                  <polygon points={rQuad(0.0, 0.0, 0.42, 1.0)} fill="#78350f" />
                 </g>
               )}
 
