@@ -3560,8 +3560,63 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     }
   };
 
-  const handleZipChange = async (e) => {
-    const value = e.target.value.toUpperCase();
+  // Estados de USA con código ZIP y coordenadas de su ciudad principal (autocompleta ZIP si la dirección está vacía)
+  const US_STATES_MAIN_ZIP = [
+    { abbr: 'AL', name: 'Alabama', zip: '35203', city: 'Birmingham', lat: 33.5186, lon: -86.8104 },
+    { abbr: 'AK', name: 'Alaska', zip: '99501', city: 'Anchorage', lat: 61.2181, lon: -149.9003 },
+    { abbr: 'AZ', name: 'Arizona', zip: '85004', city: 'Phoenix', lat: 33.4484, lon: -112.0740 },
+    { abbr: 'AR', name: 'Arkansas', zip: '72201', city: 'Little Rock', lat: 34.7465, lon: -92.2896 },
+    { abbr: 'CA', name: 'California', zip: '90012', city: 'Los Angeles', lat: 34.0522, lon: -118.2437 },
+    { abbr: 'CO', name: 'Colorado', zip: '80202', city: 'Denver', lat: 39.7392, lon: -104.9903 },
+    { abbr: 'CT', name: 'Connecticut', zip: '06604', city: 'Bridgeport', lat: 41.1865, lon: -73.1952 },
+    { abbr: 'DE', name: 'Delaware', zip: '19801', city: 'Wilmington', lat: 39.7391, lon: -75.5398 },
+    { abbr: 'DC', name: 'District of Columbia', zip: '20001', city: 'Washington', lat: 38.9072, lon: -77.0369 },
+    { abbr: 'FL', name: 'Florida', zip: '33130', city: 'Miami', lat: 25.7617, lon: -80.1918 },
+    { abbr: 'GA', name: 'Georgia', zip: '30303', city: 'Atlanta', lat: 33.7490, lon: -84.3880 },
+    { abbr: 'HI', name: 'Hawaii', zip: '96813', city: 'Honolulu', lat: 21.3069, lon: -157.8583 },
+    { abbr: 'ID', name: 'Idaho', zip: '83702', city: 'Boise', lat: 43.6150, lon: -116.2023 },
+    { abbr: 'IL', name: 'Illinois', zip: '60601', city: 'Chicago', lat: 41.8781, lon: -87.6298 },
+    { abbr: 'IN', name: 'Indiana', zip: '46204', city: 'Indianapolis', lat: 39.7684, lon: -86.1581 },
+    { abbr: 'IA', name: 'Iowa', zip: '50309', city: 'Des Moines', lat: 41.5868, lon: -93.6250 },
+    { abbr: 'KS', name: 'Kansas', zip: '67202', city: 'Wichita', lat: 37.6872, lon: -97.3301 },
+    { abbr: 'KY', name: 'Kentucky', zip: '40202', city: 'Louisville', lat: 38.2527, lon: -85.7585 },
+    { abbr: 'LA', name: 'Louisiana', zip: '70112', city: 'New Orleans', lat: 29.9511, lon: -90.0715 },
+    { abbr: 'ME', name: 'Maine', zip: '04101', city: 'Portland', lat: 43.6591, lon: -70.2568 },
+    { abbr: 'MD', name: 'Maryland', zip: '21201', city: 'Baltimore', lat: 39.2904, lon: -76.6122 },
+    { abbr: 'MA', name: 'Massachusetts', zip: '02108', city: 'Boston', lat: 42.3601, lon: -71.0589 },
+    { abbr: 'MI', name: 'Michigan', zip: '48226', city: 'Detroit', lat: 42.3314, lon: -83.0458 },
+    { abbr: 'MN', name: 'Minnesota', zip: '55401', city: 'Minneapolis', lat: 44.9778, lon: -93.2650 },
+    { abbr: 'MS', name: 'Mississippi', zip: '39201', city: 'Jackson', lat: 32.2988, lon: -90.1848 },
+    { abbr: 'MO', name: 'Missouri', zip: '64106', city: 'Kansas City', lat: 39.0997, lon: -94.5786 },
+    { abbr: 'MT', name: 'Montana', zip: '59101', city: 'Billings', lat: 45.7833, lon: -108.5007 },
+    { abbr: 'NE', name: 'Nebraska', zip: '68102', city: 'Omaha', lat: 41.2565, lon: -95.9345 },
+    { abbr: 'NV', name: 'Nevada', zip: '89101', city: 'Las Vegas', lat: 36.1699, lon: -115.1398 },
+    { abbr: 'NH', name: 'New Hampshire', zip: '03101', city: 'Manchester', lat: 42.9956, lon: -71.4548 },
+    { abbr: 'NJ', name: 'New Jersey', zip: '07102', city: 'Newark', lat: 40.7357, lon: -74.1724 },
+    { abbr: 'NM', name: 'New Mexico', zip: '87102', city: 'Albuquerque', lat: 35.0844, lon: -106.6504 },
+    { abbr: 'NY', name: 'New York', zip: '10001', city: 'New York', lat: 40.7128, lon: -74.0060 },
+    { abbr: 'NC', name: 'North Carolina', zip: '28202', city: 'Charlotte', lat: 35.2271, lon: -80.8431 },
+    { abbr: 'ND', name: 'North Dakota', zip: '58102', city: 'Fargo', lat: 46.8772, lon: -96.7898 },
+    { abbr: 'OH', name: 'Ohio', zip: '43215', city: 'Columbus', lat: 39.9612, lon: -82.9988 },
+    { abbr: 'OK', name: 'Oklahoma', zip: '73102', city: 'Oklahoma City', lat: 35.4676, lon: -97.5164 },
+    { abbr: 'OR', name: 'Oregon', zip: '97204', city: 'Portland', lat: 45.5152, lon: -122.6784 },
+    { abbr: 'PA', name: 'Pennsylvania', zip: '19102', city: 'Philadelphia', lat: 39.9526, lon: -75.1652 },
+    { abbr: 'RI', name: 'Rhode Island', zip: '02903', city: 'Providence', lat: 41.8240, lon: -71.4128 },
+    { abbr: 'SC', name: 'South Carolina', zip: '29401', city: 'Charleston', lat: 32.7765, lon: -79.9311 },
+    { abbr: 'SD', name: 'South Dakota', zip: '57104', city: 'Sioux Falls', lat: 43.5460, lon: -96.7313 },
+    { abbr: 'TN', name: 'Tennessee', zip: '37219', city: 'Nashville', lat: 36.1627, lon: -86.7816 },
+    { abbr: 'TX', name: 'Texas', zip: '77002', city: 'Houston', lat: 29.7604, lon: -95.3698 },
+    { abbr: 'UT', name: 'Utah', zip: '84101', city: 'Salt Lake City', lat: 40.7608, lon: -111.8910 },
+    { abbr: 'VT', name: 'Vermont', zip: '05401', city: 'Burlington', lat: 44.4759, lon: -73.2121 },
+    { abbr: 'VA', name: 'Virginia', zip: '23451', city: 'Virginia Beach', lat: 36.8529, lon: -75.9780 },
+    { abbr: 'WA', name: 'Washington', zip: '98101', city: 'Seattle', lat: 47.6062, lon: -122.3321 },
+    { abbr: 'WV', name: 'West Virginia', zip: '25301', city: 'Charleston', lat: 38.3498, lon: -81.6326 },
+    { abbr: 'WI', name: 'Wisconsin', zip: '53202', city: 'Milwaukee', lat: 43.0389, lon: -87.9065 },
+    { abbr: 'WY', name: 'Wyoming', zip: '82001', city: 'Cheyenne', lat: 41.1400, lon: -104.8202 }
+  ];
+
+  const resolveZipCode = async (rawValue, fallbackStateInfo = null) => {
+    const value = String(rawValue || '').toUpperCase();
     setZipCode(value);
 
     if (/^\d{5}$/.test(value.trim())) {
@@ -3575,30 +3630,43 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
           const place = data.places[0];
           const cityName = place['place name'];
           const stateAbbr = place['state abbreviation'];
+          const lat = parseFloat(place['latitude']);
+          const lon = parseFloat(place['longitude']);
 
           setCity(cityName);
           setState(stateAbbr);
           setIsZipResolved(true);
           setResolvedLocation(`${cityName}, ${stateAbbr}`);
 
-          fetchClosestPorts(parseFloat(place['latitude']), parseFloat(place['longitude']));
+          fetchClosestPorts(lat, lon);
 
           if (onLocationFound) {
-            onLocationFound({
-              city: cityName,
-              state: stateAbbr,
-              lat: parseFloat(place['latitude']),
-              lon: parseFloat(place['longitude'])
-            });
+            onLocationFound({ city: cityName, state: stateAbbr, lat, lon });
           }
-        } else {
-          setIsZipResolved(false);
+          return;
         }
       } catch (error) {
-        console.error("Error al buscar el ZIP:", error);
-        setIsZipResolved(false);
+        console.error('Error al buscar el ZIP:', error);
       } finally {
         setLoadingZip(false);
+      }
+
+      if (fallbackStateInfo) {
+        setCity(fallbackStateInfo.city);
+        setState(fallbackStateInfo.abbr);
+        setIsZipResolved(true);
+        setResolvedLocation(`${fallbackStateInfo.city}, ${fallbackStateInfo.abbr}`);
+        fetchClosestPorts(fallbackStateInfo.lat, fallbackStateInfo.lon);
+        if (onLocationFound) {
+          onLocationFound({
+            city: fallbackStateInfo.city,
+            state: fallbackStateInfo.abbr,
+            lat: fallbackStateInfo.lat,
+            lon: fallbackStateInfo.lon
+          });
+        }
+      } else {
+        setIsZipResolved(false);
       }
     } else {
       setIsZipResolved(false);
@@ -3608,6 +3676,24 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         setState('');
         setPossibleStates([]);
       }
+    }
+  };
+
+  const handleZipChange = async (e) => {
+    await resolveZipCode(e.target.value);
+  };
+
+  const handleUsStateDropdownChange = async (e) => {
+    const abbr = e.target.value;
+    if (!abbr) {
+      setState('');
+      return;
+    }
+    const stInfo = US_STATES_MAIN_ZIP.find((s) => s.abbr === abbr);
+    setState(abbr);
+    // Si la dirección (ZIP y ciudad) está en blanco, autocompletar con el ZIP de la ciudad principal del estado
+    if (stInfo && !zipCode.trim() && !city.trim()) {
+      await resolveZipCode(stInfo.zip, stInfo);
     }
   };
 
@@ -3932,14 +4018,24 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
                     {/* State */}
                     <div style={{ position: 'relative', flex: 1 }}>
-                      <Map size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
-                      <input
-                        type="text"
+                      <Map size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
+                      <select
                         value={state}
-                        readOnly
-                        style={disabledStyle}
-                        placeholder="Estado"
-                      />
+                        onChange={handleUsStateDropdownChange}
+                        disabled={isZipResolved}
+                        style={{
+                          ...(isZipResolved ? disabledStyle : inputStyle),
+                          cursor: isZipResolved ? 'not-allowed' : 'pointer',
+                          appearance: 'auto'
+                        }}
+                      >
+                        <option value="">Estado (USA)</option>
+                        {US_STATES_MAIN_ZIP.map((st) => (
+                          <option key={st.abbr} value={st.abbr}>
+                            {st.name} ({st.abbr})
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 </div>
