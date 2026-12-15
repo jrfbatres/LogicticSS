@@ -1493,49 +1493,25 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     //   - Menaje + vehículo: $750 | Solo vehículo: $650
     //   - Solo pallets: $75 c/u (mínimo $150)
     let servicios = 450;
-    let servicioLabel = 'Servicios profesionales';
-    if (esGuatemala) {
-      servicios = Number((fleteConMargen * 0.10).toFixed(2));
-      servicioLabel = `Servicios profesionales (${labelTipo})`;
-    } else if (isVehicleMode) {
-      const subtotalAntesServicios = secciones.flatMap(s => s.rubros).reduce((acc, r) => acc + r.monto, 0);
-      const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
+    // Ganancia unificada por % configurable sobre el subtotal, con topes máximos configurables (SV y GT)
+    const subtotalAntesServicios = secciones.flatMap(s => s.rubros).reduce((acc, r) => acc + r.monto, 0);
+    const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
+    const gananciaCalculada = Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2));
+    let servicioLabel = `Servicios profesionales (${labelTipo})`;
+
+    if (isVehicleMode) {
       const topeMax = Number(cfg.servicio_solo_vehiculo ?? 650);
-      servicios = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
+      servicios = Math.min(topeMax, gananciaCalculada);
       servicioLabel = 'Servicios profesionales (Vehículo)';
     } else if (vehiculosLista.length > 0) {
-      const subtotalAntesServicios = secciones.flatMap(s => s.rubros).reduce((acc, r) => acc + r.monto, 0);
-      const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
       const topeMax = Number(cfg.servicio_menaje_y_vehiculo ?? 750);
-      servicios = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
-      servicioLabel = 'Servicios profesionales (Menaje + Vehículo)';
-    } else if (tipoActivo === 'pallet') {
-      const filasPallet = Math.ceil(Math.max(1, palletCount) / 2);
-      const piesPallet = filasPallet * 4; // cada fila de 2 pallets USA (48" = 4 pies) ocupa 4 pies de largo
-      if (piesPallet >= 40) {
-        servicios = Number(cfg.servicio_contenedor_40 ?? 450);
-        servicioLabel = `Servicios profesionales (${palletCount} pallets · tarifa 40')`;
-      } else if (piesPallet >= 20) {
-        servicios = Number(cfg.servicio_contenedor_20 ?? 375);
-        servicioLabel = `Servicios profesionales (${palletCount} pallets · tarifa 20')`;
-      } else if (piesPallet >= 10) {
-        servicios = Number(cfg.servicio_contenedor_10 ?? 300);
-        servicioLabel = `Servicios profesionales (${palletCount} pallets · tarifa 10')`;
-      } else {
-        const unitPallet = Number(cfg.servicio_pallet_unidad ?? 75);
-        const minPallet = Number(cfg.servicio_pallet_minimo ?? 150);
-        servicios = Math.max(minPallet, palletCount * unitPallet);
-        servicioLabel = `Servicios profesionales (${palletCount} pallet${palletCount === 1 ? '' : 's'} · $${unitPallet} c/u, mín. $${minPallet})`;
-      }
-    } else if (tipoActivo === '10') {
-      servicios = Number(cfg.servicio_contenedor_10 ?? 300);
-      servicioLabel = "Servicios profesionales (Contenedor 10')";
-    } else if (tipoActivo === '20') {
-      servicios = Number(cfg.servicio_contenedor_20 ?? 375);
-      servicioLabel = "Servicios profesionales (Contenedor 20')";
+      servicios = Math.min(topeMax, gananciaCalculada);
+      servicioLabel = 'Servicios profesionales (Contenedor + Vehículo)';
     } else {
-      servicios = Number(cfg.servicio_contenedor_40 ?? 450);
-      servicioLabel = "Servicios profesionales (Contenedor 40')";
+      // Solo contenedor (10', 20', 40', 40' NOR, 45') o pallets: aplica el % con tope máximo (default $450)
+      const topeSoloCont = Number(cfg.servicio_solo_contenedor ?? 450);
+      servicios = Math.min(topeSoloCont, gananciaCalculada);
+      servicioLabel = `Servicios profesionales (${labelTipo})`;
     }
 
     secciones.push({
@@ -1672,16 +1648,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ...placasRubros
     ].reduce((acc, r) => acc + r.monto, 0);
     const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
-    let serviciosTotal;
-    if (esGuatemala) {
-      const servicioGt = Number(cfg.servicio_vehiculo_guatemala ?? 250);
-      serviciosTotal = Number((servicioGt * vehiculosLista.length).toFixed(2));
-    } else {
-      const topeMax = vehiculosLista.length >= 2
-        ? Number(cfg.servicio_dos_vehiculos ?? 850)
-        : Number(cfg.servicio_solo_vehiculo ?? 650);
-      serviciosTotal = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
-    }
+    // Aplica el % de ganancia configurable con tope máximo tanto para El Salvador como para Guatemala
+    const topeMax = vehiculosLista.length >= 2
+      ? Number(cfg.servicio_dos_vehiculos ?? 850)
+      : Number(cfg.servicio_solo_vehiculo ?? 650);
+    const serviciosTotal = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
     const serviciosPorVeh = Number((serviciosTotal / vehiculosLista.length).toFixed(2));
     const secciones = [
       { titulo: 'Transporte Marítimo y Destino', rubros: transporteRubros },
