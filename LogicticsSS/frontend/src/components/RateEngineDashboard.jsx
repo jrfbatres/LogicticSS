@@ -1590,9 +1590,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       flete = Number(tarifa.precio_usd);
       descarga = tarifa.descarga_usd !== null && tarifa.descarga_usd !== undefined
         ? Number(tarifa.descarga_usd)
-        : (destCod === 'SV'
-            ? (tipoActivo === '40' ? 300 : (tipoActivo === '20' ? 200 : (tipoActivo === '10' ? 175 : 0)))
-            : 0);
+        : 60;
     }
 
     const maritimeMarkupFactor = 1 + (Number(cfg.margen_flete_maritimo_pct ?? 0) / 100);
