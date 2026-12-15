@@ -94,12 +94,176 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   const [selectedYardQuote, setSelectedYardQuote] = useState(null);
   const [quotePopupTab, setQuotePopupTab] = useState('resumen'); // 'resumen' | 'detalle'
   const [copyImageStatus, setCopyImageStatus] = useState('idle'); // 'idle' | 'copying' | 'copied' | 'downloaded'
+  // Datos de contacto del cliente solicitados antes de mostrar la cotización (guarda histórico múltiple por cliente)
+  const [leadContact, setLeadContact] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('tss_quote_client_contact') || 'null');
+      if (stored && stored.nombre && stored.telefono) return stored;
+    } catch {}
+    return { nombre: '', telefono: '' };
+  });
+  const [showPreQuoteLeadModal, setShowPreQuoteLeadModal] = useState(false);
+  const [leadNameInput, setLeadNameInput] = useState('');
+  const [leadPhoneInput, setLeadPhoneInput] = useState('');
+  const [leadError, setLeadError] = useState('');
+  const [lastAutoSavedId, setLastAutoSavedId] = useState(null);
+  const autoSavedFingerprintsRef = useRef(new Set());
+
   const [showSaveQuoteModal, setShowSaveQuoteModal] = useState(false);
-  const [saveQuoteName, setSaveQuoteName] = useState('');
-  const [saveQuotePhone, setSaveQuotePhone] = useState('');
+  const [saveQuoteName, setSaveQuoteName] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('tss_quote_client_contact') || 'null')?.nombre || '';
+    } catch { return ''; }
+  });
+  const [saveQuotePhone, setSaveQuotePhone] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('tss_quote_client_contact') || 'null')?.telefono || '';
+    } catch { return ''; }
+  });
   const [saveQuoteStatus, setSaveQuoteStatus] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'error'
   const [saveQuoteError, setSaveQuoteError] = useState('');
   const [savedQuoteId, setSavedQuoteId] = useState(null);
+
+  const openPreQuoteLeadPopup = () => {
+    setLeadNameInput(leadContact.nombre || '');
+    setLeadPhoneInput(leadContact.telefono || '');
+    setLeadError('');
+    setShowPreQuoteLeadModal(true);
+  };
+
+  const handleGoToCotizarStep = () => {
+    if (leadContact.nombre && leadContact.telefono) {
+      setContainerStep(4);
+    } else {
+      openPreQuoteLeadPopup();
+    }
+  };
+
+  const handlePreQuoteLeadSubmit = (e) => {
+    e.preventDefault();
+    const nombre = leadNameInput.trim();
+    const telefono = leadPhoneInput.trim();
+    const digits = telefono.replace(/\D/g, '');
+    if (!nombre) {
+      setLeadError('Por favor ingresa tu nombre.');
+      return;
+    }
+    if (digits.length < 7) {
+      setLeadError('Por favor ingresa un número de teléfono válido (al menos 7 dígitos).');
+      return;
+    }
+    const nextContact = { nombre, telefono };
+    setLeadContact(nextContact);
+    setSaveQuoteName(nombre);
+    setSaveQuotePhone(telefono);
+    try {
+      localStorage.setItem('tss_quote_client_contact', JSON.stringify(nextContact));
+    } catch {}
+    setShowPreQuoteLeadModal(false);
+    setContainerStep(4);
+  };
+
+  const buildQuoteSavePayload = (yardQuote, nombre, telefono) => {
+    const liveGrua = parseFloat(gruaAYardaUsd);
+    const gruaUsd = !isNaN(liveGrua) && liveGrua > 0
+      ? Number(liveGrua.toFixed(2))
+      : Number(yardQuote.grua_usd || 0);
+    const esVeh = Boolean(yardQuote.esSoloVehiculos);
+    const esPallet = !esVeh && (String(yardQuote.tipo || containerSize || '').toLowerCase().includes('pallet'));
+    const tipoCot = esVeh ? 'VEHICULO' : (esPallet ? 'PALLET' : 'CONTENEDOR');
+
+    return {
+      cliente_nombre: nombre,
+      cliente_telefono: telefono,
+      tipo_cotizacion: tipoCot,
+      origen_zip: zipCode || null,
+      origen_ciudad: city || null,
+      origen_estado: state || null,
+      origen_completo: resolvedLocation || (city && state ? `${city}, ${state}` : (zipCode || null)),
+      proveedor_nombre: yardQuote.proveedor || null,
+      yarda_nombre: yardQuote.yarda || null,
+      yarda_ubicacion: yardQuote.ubicacion || null,
+      distancia_millas: yardQuote.distance_miles ?? null,
+      duracion_estimada: yardQuote.duration_formatted || null,
+      destino_pais: yardQuote.destinoPais || (esVeh ? (selectedDestCountry?.nombre || 'El Salvador') : 'El Salvador'),
+      destino_codigo: esVeh ? (selectedDestCountry?.codigo || 'SV') : (containerDestCode || 'SV'),
+      destino_departamento: !esVeh && containerDestCode === 'SV' ? (svDepartamento || null) : null,
+      destino_distrito: !esVeh && containerDestCode === 'SV' ? (svDistrito || null) : null,
+      destino_municipio: !esVeh && containerDestCode === 'SV' ? (svMunicipio || null) : null,
+      distancia_aduana_km: !esVeh && containerDestCode === 'SV' && svAduanaRoute?.distance_km != null
+        ? Number(svAduanaRoute.distance_km)
+        : null,
+      contenedor_tamano: esVeh ? null : (yardQuote.tipo || containerSize || null),
+      cantidad_pallets: esPallet ? palletCount : null,
+      incluye_vehiculo: Boolean(esVeh || yardQuote.conVehiculo || vehicles.length > 0),
+      vehiculos: (vehicles || []).map((v) => ({
+        marca: v.marca || '',
+        modelo: v.modelo || '',
+        anio: v.anio || '',
+        tipoBase: v.tipoBase || 'Vehículo',
+        largo: v.largo || null,
+        alto: v.alto || null,
+        defensa: Boolean(v.defensa),
+        llevaMercaderia: Boolean(v.llevaMercaderia)
+      })),
+      total_usd: yardQuote.precio_total_usd ?? (yardQuote.sinCarga ? yardQuote.sinCarga.total : null),
+      total_sin_carga_usd: yardQuote.sinCarga ? Number(yardQuote.sinCarga.total) : null,
+      total_con_carga_usd: yardQuote.conCarga ? Number(yardQuote.conCarga.total) : null,
+      grua_usd: gruaUsd,
+      margen_maritimo_pct: Number(cargosConfig.margen_flete_maritimo_pct ?? 0),
+      detalle_costos: {
+        secciones: yardQuote.desglose || [],
+        sinCarga: yardQuote.sinCarga || null,
+        conCarga: yardQuote.conCarga || null
+      }
+    };
+  };
+
+  // Guardado automático en histórico cada vez que se genera una cotización distinta para el cliente
+  useEffect(() => {
+    if (containerStep !== 4) return;
+    if (!leadContact.nombre || !leadContact.telefono) return;
+    if (!yardQuoteResults || !Array.isArray(yardQuoteResults.yardas) || yardQuoteResults.yardas.length === 0) return;
+
+    const primaryYard = yardQuoteResults.yardas.find((y) => y.selected && (y.desglose || y.sinCarga))
+      || yardQuoteResults.yardas.find((y) => y.desglose || y.sinCarga);
+    if (!primaryYard) return;
+
+    const payload = buildQuoteSavePayload(primaryYard, leadContact.nombre, leadContact.telefono);
+    const vehKey = payload.vehiculos.map((v) => `${v.anio}-${v.marca}-${v.modelo}`).join(',');
+    const fingerprint = [
+      payload.cliente_telefono.replace(/\D/g, ''),
+      payload.tipo_cotizacion,
+      primaryYard.id,
+      payload.destino_codigo,
+      payload.destino_distrito || '',
+      payload.contenedor_tamano || '',
+      payload.cantidad_pallets || '',
+      vehKey,
+      payload.total_usd,
+      payload.total_sin_carga_usd,
+      payload.grua_usd
+    ].join('|');
+
+    if (autoSavedFingerprintsRef.current.has(fingerprint)) return;
+    autoSavedFingerprintsRef.current.add(fingerprint);
+
+    fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cotizaciones`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json && json.success && json.data?.id) {
+          setLastAutoSavedId(json.data.id);
+        }
+      })
+      .catch((err) => {
+        autoSavedFingerprintsRef.current.delete(fingerprint);
+        console.warn('Error auto-guardando cotización:', err);
+      });
+  }, [containerStep, yardQuoteResults, leadContact]);
 
   const handleSaveQuoteSubmit = async (e) => {
     e.preventDefault();
@@ -3589,7 +3753,13 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                   type="button"
                   disabled={isTabBlocked}
                   onClick={() => {
-                    if (!isTabBlocked) setContainerStep(t.step);
+                    if (!isTabBlocked) {
+                      if (t.step === 4) {
+                        handleGoToCotizarStep();
+                      } else {
+                        setContainerStep(t.step);
+                      }
+                    }
                   }}
                   style={{
                     display: 'flex',
@@ -4506,7 +4676,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                 disabled={isVehicleMode && vehicles.length === 0}
                 onClick={() => {
                   if (isVehicleMode && vehicles.length === 0) return;
-                  setContainerStep(4);
+                  handleGoToCotizarStep();
                 }}
                 style={{
                   background: (isVehicleMode && vehicles.length === 0) ? 'var(--border-color)' : 'var(--accent-color)',
@@ -4562,7 +4732,27 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                 flexDirection: 'column',
                 gap: '0.3rem'
               }}>
-                <div style={{ fontWeight: 800, color: 'var(--text-primary)', marginBottom: '2px' }}>Resumen de tu solicitud</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px', gap: '0.5rem' }}>
+                  <span style={{ fontWeight: 800, color: 'var(--text-primary)' }}>Resumen de tu solicitud</span>
+                  {leadContact.nombre && (
+                    <button
+                      type="button"
+                      onClick={openPreQuoteLeadPopup}
+                      style={{ background: 'transparent', border: 'none', color: '#2865AF', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', padding: 0 }}
+                    >
+                      Cambiar cliente
+                    </button>
+                  )}
+                </div>
+                {leadContact.nombre && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.78rem' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Cliente:</span>
+                    <strong style={{ color: 'var(--text-primary)', textAlign: 'right' }}>
+                      {leadContact.nombre} · {leadContact.telefono}
+                      {lastAutoSavedId ? <span style={{ color: '#16a34a', marginLeft: '6px', fontSize: '0.72rem' }}>✓ #{lastAutoSavedId}</span> : null}
+                    </strong>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
                   <span style={{ color: 'var(--text-secondary)' }}>Ruta:</span>
                   <strong style={{ color: (hasLocation && (isVehicleMode ? selectedDestCountry : hasContainerDestStep4)) ? 'var(--text-primary)' : '#ef4444', textAlign: 'right' }}>
@@ -5737,6 +5927,134 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                   <Save size={17} /> Guardar cotización
                 </button>
               </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+        {/* Popup previo a Cotizar: pide Nombre y Teléfono antes de mostrar y guarda histórico automático */}
+        {showPreQuoteLeadModal && createPortal(
+          <div
+            onClick={() => setShowPreQuoteLeadModal(false)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(2, 16, 40, 0.68)',
+              backdropFilter: 'blur(3px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem',
+              zIndex: 10070
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '410px',
+                background: 'var(--panel-bg)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '14px',
+                padding: '1.35rem',
+                boxShadow: '0 20px 54px rgba(0, 0, 0, 0.38)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <User size={19} color="#2865AF" />
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>Antes de ver tu cotización</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPreQuoteLeadModal(false)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <p style={{ margin: '0 0 0.9rem 0', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                Ingresa tu nombre y número de teléfono para generar y guardar tu historial de cotizaciones (puedes cotizar varias opciones sin volver a ingresarlos).
+              </p>
+
+              <form onSubmit={handlePreQuoteLeadSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: '4px' }}>
+                    Nombre completo *
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    autoComplete="name"
+                    required
+                    autoFocus
+                    placeholder="Ej. Juan Pérez"
+                    value={leadNameInput}
+                    onChange={(e) => setLeadNameInput(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '0.62rem 0.75rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-color)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.94rem',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, marginBottom: '4px' }}>
+                    Teléfono / WhatsApp *
+                  </label>
+                  <input
+                    type="tel"
+                    name="tel"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    required
+                    placeholder="Ej. +1 (555) 123-4567 o 7491-2791"
+                    value={leadPhoneInput}
+                    onChange={(e) => setLeadPhoneInput(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '0.62rem 0.75rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-color)',
+                      color: 'var(--text-primary)',
+                      fontSize: '0.94rem',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+
+                {leadError && (
+                  <div style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: 600 }}>
+                    ⚠ {leadError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  style={{
+                    width: '100%',
+                    padding: '0.72rem 1rem',
+                    borderRadius: '9px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #022054 0%, #2865AF 100%)',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.94rem',
+                    cursor: 'pointer',
+                    marginTop: '0.15rem'
+                  }}
+                >
+                  Ver mi cotización →
+                </button>
+              </form>
             </div>
           </div>,
           document.body

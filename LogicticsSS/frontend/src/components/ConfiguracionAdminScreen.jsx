@@ -99,6 +99,7 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
   const [fleteSv, setFleteSv] = useState([]);
   const [cotizaciones, setCotizaciones] = useState([]);
   const [expandedQuoteId, setExpandedQuoteId] = useState(null);
+  const [quoteSearch, setQuoteSearch] = useState('');
 
   // Filters & drafts
   const [contDest, setContDest] = useState('SV');
@@ -1940,78 +1941,143 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
           </div>
         )}
 
-        {/* TAB 4: COTIZACIONES GUARDADAS */}
-        {activeTab === 'cotizaciones' && (
-          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
-            <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#022054', marginBottom: '0.75rem' }}>
-              Cotizaciones Guardadas ({cotizaciones.length})
-            </div>
-            {cotizaciones.length === 0 ? (
-              <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b', fontSize: '0.9rem' }}>
-                Aún no hay cotizaciones guardadas.
+        {/* TAB 4: COTIZACIONES GUARDADAS (agrupadas por cliente para ver histórico de múltiples cotizaciones) */}
+        {activeTab === 'cotizaciones' && (() => {
+          const term = quoteSearch.trim().toLowerCase();
+          const filtered = term
+            ? cotizaciones.filter((q) =>
+                String(q.cliente_nombre || '').toLowerCase().includes(term)
+                || String(q.cliente_telefono || '').toLowerCase().includes(term)
+                || String(q.destino_pais || '').toLowerCase().includes(term)
+              )
+            : cotizaciones;
+
+          const groupsMap = new Map();
+          for (const q of filtered) {
+            const phoneKey = String(q.cliente_telefono || '').replace(/\D/g, '') || String(q.cliente_nombre || q.id).toLowerCase();
+            if (!groupsMap.has(phoneKey)) {
+              groupsMap.set(phoneKey, {
+                key: phoneKey,
+                nombre: q.cliente_nombre,
+                telefono: q.cliente_telefono,
+                items: []
+              });
+            }
+            groupsMap.get(phoneKey).items.push(q);
+          }
+          const clientGroups = Array.from(groupsMap.values());
+
+          return (
+            <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginBottom: '0.85rem' }}>
+                <div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#022054' }}>
+                    Histórico de Cotizaciones ({filtered.length} en {clientGroups.length} cliente{clientGroups.length === 1 ? '' : 's'})
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    Todas las cotizaciones (20', 40', vehículos, etc.) se agrupan automáticamente por teléfono del cliente
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={quoteSearch}
+                  onChange={(e) => setQuoteSearch(e.target.value)}
+                  placeholder="Buscar por nombre o teléfono..."
+                  style={{
+                    width: '250px',
+                    padding: '0.46rem 0.7rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    fontSize: '0.84rem'
+                  }}
+                />
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                {cotizaciones.map((q) => {
-                  const isOpen = expandedQuoteId === q.id;
-                  const vehs = Array.isArray(q.vehiculos) ? q.vehiculos : [];
-                  return (
-                    <div key={q.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem 0.9rem', background: '#f8fafc' }}>
-                      <div
-                        onClick={() => setExpandedQuoteId(isOpen ? null : q.id)}
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', cursor: 'pointer' }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 800, color: '#022054', fontSize: '0.92rem' }}>
-                            #{q.id} · {q.cliente_nombre} — <span style={{ color: '#2865AF' }}>{q.cliente_telefono}</span>
-                          </div>
-                          <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '2px' }}>
-                            <strong>{q.tipo_cotizacion}</strong> · {q.origen_completo || q.origen_zip || q.yarda_ubicacion} → {q.destino_pais}
-                            {q.destino_distrito ? ` (${q.destino_distrito}, ${q.destino_departamento})` : ''}
-                            {q.contenedor_tamano ? ` · Contenedor: ${q.contenedor_tamano}` : ''}
-                            {vehs.length > 0 ? ` · ${vehs.map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ')).join(', ')}` : ''}
-                          </div>
+
+              {clientGroups.length === 0 ? (
+                <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b', fontSize: '0.9rem' }}>
+                  No hay cotizaciones guardadas que coincidan.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                  {clientGroups.map((grp) => (
+                    <div key={grp.key} style={{ border: '1.5px solid #cbd5e1', borderRadius: '12px', padding: '0.85rem', background: '#f8fafc' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem', paddingBottom: '0.5rem', borderBottom: '1px solid #e2e8f0' }}>
+                        <div style={{ fontWeight: 900, color: '#022054', fontSize: '0.96rem' }}>
+                          {grp.nombre} — <span style={{ color: '#2865AF' }}>{grp.telefono}</span>
                         </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontWeight: 900, color: '#15803d', fontSize: '1.02rem' }}>
-                            ${Number(q.total_usd || q.total_sin_carga_usd || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                          </div>
-                          <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
-                            {q.creado_en ? new Date(q.creado_en).toLocaleString('es-SV') : ''}
-                          </div>
-                        </div>
+                        <span style={{
+                          padding: '0.2rem 0.65rem',
+                          borderRadius: '999px',
+                          background: '#EBF1FF',
+                          color: '#022054',
+                          fontSize: '0.74rem',
+                          fontWeight: 800
+                        }}>
+                          {grp.items.length} cotizaci{grp.items.length === 1 ? 'ón' : 'ones'}
+                        </span>
                       </div>
-                      {isOpen && (
-                        <div style={{ marginTop: '0.75rem', paddingTop: '0.65rem', borderTop: '1px dashed #cbd5e1', fontSize: '0.8rem', color: '#334155' }}>
-                          <div><strong>Yarda:</strong> {q.yarda_nombre} ({q.yarda_ubicacion}) · <strong>Proveedor:</strong> {q.proveedor_nombre}</div>
-                          {q.total_sin_carga_usd != null && (
-                            <div>
-                              <strong>Sin carga:</strong> ${Number(q.total_sin_carga_usd).toFixed(2)} |{' '}
-                              <strong>Con carga:</strong> ${Number(q.total_con_carga_usd || 0).toFixed(2)} |{' '}
-                              <strong>Grúa:</strong> ${Number(q.grua_usd || 0).toFixed(2)}
+
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {grp.items.map((q) => {
+                          const isOpen = expandedQuoteId === q.id;
+                          const vehs = Array.isArray(q.vehiculos) ? q.vehiculos : [];
+                          return (
+                            <div key={q.id} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.65rem 0.8rem', background: '#ffffff' }}>
+                              <div
+                                onClick={() => setExpandedQuoteId(isOpen ? null : q.id)}
+                                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', cursor: 'pointer' }}
+                              >
+                                <div style={{ fontSize: '0.8rem', color: '#334155' }}>
+                                  <strong style={{ color: '#022054' }}>#{q.id} · {q.tipo_cotizacion}</strong>{' '}
+                                  · {q.origen_completo || q.origen_zip || q.yarda_ubicacion} → {q.destino_pais}
+                                  {q.destino_distrito ? ` (${q.destino_distrito}, ${q.destino_departamento})` : ''}
+                                  {q.contenedor_tamano ? ` · Contenedor: ${q.contenedor_tamano}` : ''}
+                                  {vehs.length > 0 ? ` · ${vehs.map((v) => [v.anio, v.marca, v.modelo].filter(Boolean).join(' ')).join(', ')}` : ''}
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                  <div style={{ fontWeight: 900, color: '#15803d', fontSize: '0.96rem' }}>
+                                    ${Number(q.total_usd || q.total_sin_carga_usd || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                  </div>
+                                  <div style={{ fontSize: '0.68rem', color: '#64748b' }}>
+                                    {q.creado_en ? new Date(q.creado_en).toLocaleString('es-SV') : ''}
+                                  </div>
+                                </div>
+                              </div>
+                              {isOpen && (
+                                <div style={{ marginTop: '0.65rem', paddingTop: '0.6rem', borderTop: '1px dashed #cbd5e1', fontSize: '0.78rem', color: '#334155' }}>
+                                  <div><strong>Yarda:</strong> {q.yarda_nombre} ({q.yarda_ubicacion}) · <strong>Proveedor:</strong> {q.proveedor_nombre}</div>
+                                  {q.total_sin_carga_usd != null && (
+                                    <div>
+                                      <strong>Sin carga:</strong> ${Number(q.total_sin_carga_usd).toFixed(2)} |{' '}
+                                      <strong>Con carga:</strong> ${Number(q.total_con_carga_usd || 0).toFixed(2)} |{' '}
+                                      <strong>Grúa:</strong> ${Number(q.grua_usd || 0).toFixed(2)}
+                                    </div>
+                                  )}
+                                  <pre style={{
+                                    marginTop: '0.45rem',
+                                    background: '#f8fafc',
+                                    border: '1px solid #e2e8f0',
+                                    borderRadius: '8px',
+                                    padding: '0.6rem',
+                                    overflowX: 'auto',
+                                    fontSize: '0.72rem',
+                                    maxHeight: '240px'
+                                  }}>
+                                    {JSON.stringify(q.detalle_costos, null, 2)}
+                                  </pre>
+                                </div>
+                              )}
                             </div>
-                          )}
-                          <pre style={{
-                            marginTop: '0.5rem',
-                            background: '#ffffff',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '8px',
-                            padding: '0.65rem',
-                            overflowX: 'auto',
-                            fontSize: '0.74rem',
-                            maxHeight: '260px'
-                          }}>
-                            {JSON.stringify(q.detalle_costos, null, 2)}
-                          </pre>
-                        </div>
-                      )}
+                          );
+                        })}
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* TAB 5: SEGURIDAD (CAMBIAR CONTRASEÑA) */}
         {activeTab === 'seguridad' && (
