@@ -128,7 +128,28 @@ export default function LandingPage({
 }) {
   const [config, setConfig] = useState(DEFAULT_LANDING_CONFIG);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const token = localStorage.getItem('tss_admin_jwt');
+    if (!token) {
+      setIsAdminLoggedIn(false);
+      return;
+    }
+    fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json && json.success && json.user && json.user.rol === 'ADMIN') {
+          setIsAdminLoggedIn(true);
+        } else {
+          setIsAdminLoggedIn(false);
+        }
+      })
+      .catch(() => setIsAdminLoggedIn(false));
+  }, []);
   const [viewportWidth, setViewportWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1280);
 
   const isMobile = viewportWidth < 768;
@@ -381,28 +402,30 @@ export default function LandingPage({
               <Lock size={16} />
             </button>
 
-            {/* Botón discreto para abrir el Editor en Tiempo Real */}
-            <button
-              type="button"
-              onClick={() => setIsEditorOpen((v) => !v)}
-              title="Configurar textos e imágenes en tiempo real"
-              aria-label="Configurar textos e imágenes"
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '9999px',
-                border: `1px solid ${PALETTE.borderIce}`,
-                background: isEditorOpen ? PALETTE.primary : PALETTE.iceBlueSoft,
-                color: isEditorOpen ? '#FFFFFF' : PALETTE.primary,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <Settings size={17} />
-            </button>
+            {/* Botón discreto para abrir el Editor en Tiempo Real (solo visible si está logueado como Admin JWT) */}
+            {isAdminLoggedIn && (
+              <button
+                type="button"
+                onClick={() => setIsEditorOpen((v) => !v)}
+                title="Configurar textos e imágenes en tiempo real"
+                aria-label="Configurar textos e imágenes"
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '9999px',
+                  border: `1px solid ${PALETTE.borderIce}`,
+                  background: isEditorOpen ? PALETTE.primary : PALETTE.iceBlueSoft,
+                  color: isEditorOpen ? '#FFFFFF' : PALETTE.primary,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Settings size={17} />
+              </button>
+            )}
 
             {/* Botón menú móvil */}
             {!isDesktopXl && (

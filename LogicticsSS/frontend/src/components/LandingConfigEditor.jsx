@@ -44,8 +44,10 @@ export default function LandingConfigEditor({
     try {
       const formData = new FormData();
       formData.append('image', file);
+      const token = localStorage.getItem('tss_admin_jwt') || '';
       const res = await fetch(`${API_BASE}/upload-image`, {
         method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData
       });
       const json = await res.json();
@@ -64,9 +66,13 @@ export default function LandingConfigEditor({
     setSaving(true);
     setErrorMsg('');
     try {
+      const token = localStorage.getItem('tss_admin_jwt') || '';
       const res = await fetch(API_BASE, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ config })
       });
       const json = await res.json();

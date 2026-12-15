@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 const pool = require('../config/db');
+const requireAdminJwt = require('../middleware/requireAdminJwt');
 
 const router = express.Router();
 
@@ -39,8 +40,8 @@ router.get('/', async (_req, res) => {
   }
 });
 
-// PUT /api/v1/landing-config
-router.put('/', async (req, res) => {
+// PUT /api/v1/landing-config (solo administrador JWT)
+router.put('/', requireAdminJwt, async (req, res) => {
   try {
     const config = req.body && req.body.config ? req.body.config : req.body;
     if (!config || typeof config !== 'object') {
@@ -61,8 +62,8 @@ router.put('/', async (req, res) => {
   }
 });
 
-// POST /api/v1/landing-config/upload-image
-router.post('/upload-image', upload.single('image'), (req, res) => {
+// POST /api/v1/landing-config/upload-image (solo administrador JWT)
+router.post('/upload-image', requireAdminJwt, upload.single('image'), (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'No se recibió ningún archivo de imagen' });
