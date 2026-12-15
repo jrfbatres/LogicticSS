@@ -34,13 +34,14 @@ const CARGOS_GRUPOS = [
     ]
   },
   {
-    titulo: 'Nuestros Servicios y Cargo de BL',
-    subtitulo: 'Honorarios profesionales por modalidad y BL de contenedores (USD)',
+    titulo: 'Nuestros Servicios, Ganancia y Cargo de BL',
+    subtitulo: 'Porcentaje de ganancia sobre el total con topes máximos configurables y BL de contenedores',
     items: [
-      { clave: 'servicio_solo_vehiculo', label: 'Servicios — 1 Vehículo (El Salvador)' },
-      { clave: 'servicio_dos_vehiculos', label: 'Servicios — 2 Vehículos (El Salvador)' },
+      { clave: 'ganancia_vehiculo_pct', label: 'Ganancia / margen sobre el total (%)', unit: '%' },
+      { clave: 'servicio_solo_vehiculo', label: 'Tope máximo ganancia — 1 Vehículo (El Salvador)' },
+      { clave: 'servicio_dos_vehiculos', label: 'Tope máximo ganancia — 2 Vehículos (El Salvador)' },
+      { clave: 'servicio_menaje_y_vehiculo', label: 'Tope máximo ganancia — Contenedor + Menaje + Vehículo' },
       { clave: 'servicio_vehiculo_guatemala', label: 'Servicios — Por Vehículo (Guatemala)' },
-      { clave: 'servicio_menaje_y_vehiculo', label: 'Servicios — Contenedor con Menaje + Vehículo' },
       { clave: 'servicio_contenedor_10', label: "Servicios — Contenedor 10'" },
       { clave: 'servicio_contenedor_20', label: "Servicios — Contenedor 20'" },
       { clave: 'servicio_contenedor_40', label: "Servicios — Contenedor 40'" },

@@ -1242,8 +1242,9 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     servicio_contenedor_40: 450,
     servicio_pallet_unidad: 75,
     servicio_pallet_minimo: 150,
+    ganancia_vehiculo_pct: 25,
     servicio_solo_vehiculo: 650,
-    servicio_dos_vehiculos: 900,
+    servicio_dos_vehiculos: 850,
     servicio_menaje_y_vehiculo: 750,
     margen_flete_maritimo_pct: 0
   });
@@ -1497,10 +1498,16 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       servicios = Number((fleteConMargen * 0.10).toFixed(2));
       servicioLabel = `Servicios profesionales (${labelTipo})`;
     } else if (isVehicleMode) {
-      servicios = Number(cfg.servicio_solo_vehiculo ?? 650);
+      const subtotalAntesServicios = secciones.flatMap(s => s.rubros).reduce((acc, r) => acc + r.monto, 0);
+      const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
+      const topeMax = Number(cfg.servicio_solo_vehiculo ?? 650);
+      servicios = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
       servicioLabel = 'Servicios profesionales (Vehículo)';
     } else if (vehiculosLista.length > 0) {
-      servicios = Number(cfg.servicio_menaje_y_vehiculo ?? 750);
+      const subtotalAntesServicios = secciones.flatMap(s => s.rubros).reduce((acc, r) => acc + r.monto, 0);
+      const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
+      const topeMax = Number(cfg.servicio_menaje_y_vehiculo ?? 750);
+      servicios = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
       servicioLabel = 'Servicios profesionales (Menaje + Vehículo)';
     } else if (tipoActivo === 'pallet') {
       const filasPallet = Math.ceil(Math.max(1, palletCount) / 2);
@@ -1659,13 +1666,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       monto: Number(yarda.cargo_bl_usd ?? 25)
     });
 
-    const servicioUno = esGuatemala
-      ? Number(cfg.servicio_vehiculo_guatemala ?? 250)
-      : Number(cfg.servicio_solo_vehiculo ?? 650);
-    const servicioDos = esGuatemala
-      ? Number((servicioUno * 2).toFixed(2))
-      : Number(cfg.servicio_dos_vehiculos ?? 900);
-    const serviciosTotal = vehiculosLista.length >= 2 ? servicioDos : servicioUno;
+    const subtotalAntesServicios = [
+      ...transporteRubros,
+      ...aduanaRubros,
+      ...placasRubros
+    ].reduce((acc, r) => acc + r.monto, 0);
+    const gananciaPct = Number(cfg.ganancia_vehiculo_pct ?? 25);
+    let serviciosTotal;
+    if (esGuatemala) {
+      const servicioGt = Number(cfg.servicio_vehiculo_guatemala ?? 250);
+      serviciosTotal = Number((servicioGt * vehiculosLista.length).toFixed(2));
+    } else {
+      const topeMax = vehiculosLista.length >= 2
+        ? Number(cfg.servicio_dos_vehiculos ?? 850)
+        : Number(cfg.servicio_solo_vehiculo ?? 650);
+      serviciosTotal = Math.min(topeMax, Number((subtotalAntesServicios * (gananciaPct / 100)).toFixed(2)));
+    }
     const serviciosPorVeh = Number((serviciosTotal / vehiculosLista.length).toFixed(2));
     const secciones = [
       { titulo: 'Transporte Marítimo y Destino', rubros: transporteRubros },
