@@ -1707,11 +1707,11 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
 
         {/* TAB 3: TARIFAS DE VEHÍCULOS POR PAÍS Y YARDA */}
         {activeTab === 'vehiculos' && (
-          <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.9rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div>
-                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#022054' }}>Tarifas de Vehículos por Yarda (USD)</div>
-                <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Costos netos del proveedor Port to Port (el margen se aplica al cotizar)</div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#022054' }}>Tarifas de Vehículos por Proveedor y Yarda (USD)</div>
+                <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Costos netos por proveedor y yarda (el margen se aplica al cotizar)</div>
               </div>
               <div style={{ display: 'flex', gap: '0.45rem' }}>
                 {[
@@ -1739,68 +1739,91 @@ function ConfiguracionAdminScreen({ onBackToLanding }) {
               </div>
             </div>
 
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
-                    <th style={{ padding: '0.6rem' }}>Categoría y Rango en Pies</th>
-                    {allYardas.map((y) => (
-                      <th key={y.id} style={{ padding: '0.6rem' }}>
-                        <div>{y.nombre} ({y.codigo_estado})</div>
-                        {proveedores.length > 1 && (
-                          <div style={{ fontSize: '0.68rem', fontWeight: 600, color: '#64748b' }}>{y.proveedor_nombre}</div>
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {vehCategories.map((cat) => (
-                    <tr key={cat.categoria_codigo} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '0.55rem 0.6rem' }}>
-                        <div style={{ fontWeight: 800, color: '#022054' }}>{cat.categoria_nombre}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#334155', fontWeight: 600, marginTop: '2px' }}>
-                          {VEHICULO_RANGOS_PIES[cat.categoria_codigo] || (cat.largo_max_pies ? `Hasta ${cat.largo_max_pies}' largo${cat.alto_max_pies ? ` · Alto ≤ ${cat.alto_max_pies}'` : ''}` : cat.descripcion || cat.categoria_codigo)}
-                        </div>
-                      </td>
-                      {allYardas.map((y) => {
-                        const key = `${y.id}|${vehPais}|${cat.categoria_codigo}`;
-                        const yardCat = (y.tarifas_vehiculos_por_pais?.[vehPais]?.[cat.categoria_codigo]) || cat;
-                        return (
-                          <td key={y.id} style={{ padding: '0.55rem 0.6rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                              <input
-                                type="number"
-                                step="0.01"
-                                value={vehDrafts[key] ?? ''}
-                                onChange={(e) => setVehDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
-                                style={numInputStyle}
-                              />
-                              <button
-                                type="button"
-                                title="Guardar tarifa"
-                                onClick={() => handleSaveVehicleRate(y.id, vehPais, yardCat)}
-                                disabled={savingKey === `veh-${key}`}
-                                style={{
-                                  padding: '0.4rem 0.55rem',
-                                  borderRadius: '6px',
-                                  border: 'none',
-                                  background: '#022054',
-                                  color: '#ffffff',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                <Save size={14} />
-                              </button>
-                            </div>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {proveedores.map((prov) => {
+              const provYardas = (prov.yardas || []).filter((y) => y.habilitado !== false);
+              if (provYardas.length === 0) return null;
+              return (
+                <div key={prov.id} style={{ background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '1rem 1.15rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                    <div>
+                      <div style={{ fontSize: '1rem', fontWeight: 900, color: '#022054' }}>{prov.nombre}</div>
+                      {prov.notas && (
+                        <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{prov.notas}</div>
+                      )}
+                    </div>
+                    <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#1d4ed8', background: '#eff6ff', padding: '0.25rem 0.65rem', borderRadius: '999px' }}>
+                      {provYardas.length} yarda(s) · BL Vehículos: ${Number(prov.cargo_bl_usd ?? 25).toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
+                      <thead>
+                        <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
+                          <th style={{ padding: '0.6rem', minWidth: '210px' }}>Categoría y Rango en Pies</th>
+                          {provYardas.map((y) => (
+                            <th key={y.id} style={{ padding: '0.6rem' }}>
+                              <div>{y.nombre} ({y.codigo_estado})</div>
+                              {y.direccion && (
+                                <div style={{ fontSize: '0.67rem', fontWeight: 500, color: '#64748b', maxWidth: '175px', whiteSpace: 'normal', lineHeight: 1.2 }}>
+                                  {y.direccion}
+                                </div>
+                              )}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vehCategories.map((cat) => (
+                          <tr key={cat.categoria_codigo} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                            <td style={{ padding: '0.55rem 0.6rem' }}>
+                              <div style={{ fontWeight: 800, color: '#022054' }}>{cat.categoria_nombre}</div>
+                              <div style={{ fontSize: '0.75rem', color: '#334155', fontWeight: 600, marginTop: '2px' }}>
+                                {VEHICULO_RANGOS_PIES[cat.categoria_codigo] || (cat.largo_max_pies ? `Hasta ${cat.largo_max_pies}' largo${cat.alto_max_pies ? ` · Alto ≤ ${cat.alto_max_pies}'` : ''}` : cat.descripcion || cat.categoria_codigo)}
+                              </div>
+                            </td>
+                            {provYardas.map((y) => {
+                              const key = `${y.id}|${vehPais}|${cat.categoria_codigo}`;
+                              const yardCat = (y.tarifas_vehiculos_por_pais?.[vehPais]?.[cat.categoria_codigo]) || cat;
+                              return (
+                                <td key={y.id} style={{ padding: '0.55rem 0.6rem' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      placeholder="—"
+                                      value={vehDrafts[key] ?? ''}
+                                      onChange={(e) => setVehDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+                                      style={numInputStyle}
+                                    />
+                                    <button
+                                      type="button"
+                                      title="Guardar tarifa"
+                                      onClick={() => handleSaveVehicleRate(y.id, vehPais, yardCat)}
+                                      disabled={savingKey === `veh-${key}`}
+                                      style={{
+                                        padding: '0.4rem 0.55rem',
+                                        borderRadius: '6px',
+                                        border: 'none',
+                                        background: '#022054',
+                                        color: '#ffffff',
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      <Save size={14} />
+                                    </button>
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 

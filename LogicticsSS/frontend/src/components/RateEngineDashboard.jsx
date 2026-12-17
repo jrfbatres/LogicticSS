@@ -1526,7 +1526,27 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
   // Filtrar yardas: muestra siempre la más cercana y todas las demás cuya distancia no supere en más de 30% a la más cercana.
   const filtrarYardasViables = (lista) => {
-    const sorted = [...lista].sort((a, b) => (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999));
+    // Filtrar primero por yardas que realmente tengan tarifas habilitadas para el modo activo
+    // (evita que proveedores "solo vehículos" como MAVERICK bloqueen cotizaciones de contenedores, o sin tarifas cargadas aún)
+    const elegibles = (lista || []).filter((y) => {
+      if (isVehicleMode) {
+        const porPais = y.tarifas_vehiculos_por_pais || {};
+        return Object.values(porPais).some((map) =>
+          Object.values(map || {}).some((t) => t && t.habilitado !== false && t.precio_usd !== null && t.precio_usd !== undefined)
+        );
+      }
+      const porDest = y.tarifas_por_destino || (y.tarifas ? { SV: y.tarifas } : {});
+      const hasCont = Object.values(porDest).some((map) =>
+        Object.values(map || {}).some((t) => t && t.habilitado !== false && t.precio_usd !== null && t.precio_usd !== undefined)
+      );
+      const palletsDest = y.tarifas_pallets_por_destino || {};
+      const hasPallet = Object.values(palletsDest).some((arr) =>
+        Array.isArray(arr) && arr.some((r) => r && r.habilitado !== false && r.precio_usd !== null && r.precio_usd !== undefined)
+      );
+      return hasCont || hasPallet;
+    });
+    const base = elegibles.length > 0 ? elegibles : (lista || []);
+    const sorted = [...base].sort((a, b) => (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999));
     if (sorted.length === 0) return [];
     const dMin = sorted[0].distance_miles;
     if (dMin === null || dMin === undefined) return [sorted[0]];
