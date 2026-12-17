@@ -30,7 +30,6 @@ BEGIN
     (v_fl_id, 'SV', 'grandes',            'Grandes (Grande)',             'MAVERICK Grande — Florida',                         16.92, NULL, 1950.00, TRUE, 4),
     (v_fl_id, 'SV', 'extragrandes',       'Extragrandes',                 'MAVERICK Vehículo Extra Grande — Florida',          17.92, NULL, 1950.00, TRUE, 5),
     (v_fl_id, 'SV', 'extragrandes_1',     'Extragrandes I',               'MAVERICK Vehículo Extra Grande — Florida',          18.92, NULL, 1950.00, TRUE, 6),
-    (v_fl_id, 'SV', 'sobredimensionados', 'Sobredimensionados',           'MAVERICK Vehículo Extra Grande — Florida',          21.92, NULL, 1950.00, TRUE, 7),
     (v_fl_id, 'SV', 'carga_repuestos',    'Carga dentro del vehículo',    'MAVERICK Carga (máximo 15 bultos; >15 cotizar)',    NULL,  NULL,  350.00, TRUE, 11),
 
     -- DELAWARE (New Castle, DE)
@@ -40,7 +39,6 @@ BEGIN
     (v_de_id, 'SV', 'grandes',            'Grandes (Grande)',             'MAVERICK Grande — Delaware',                        16.92, NULL, 1950.00, TRUE, 4),
     (v_de_id, 'SV', 'extragrandes',       'Extragrandes',                 'MAVERICK Vehículo Extra Grande — Delaware',         17.92, NULL, 1950.00, TRUE, 5),
     (v_de_id, 'SV', 'extragrandes_1',     'Extragrandes I',               'MAVERICK Vehículo Extra Grande — Delaware',         18.92, NULL, 1950.00, TRUE, 6),
-    (v_de_id, 'SV', 'sobredimensionados', 'Sobredimensionados',           'MAVERICK Vehículo Extra Grande — Delaware',         21.92, NULL, 1950.00, TRUE, 7),
     (v_de_id, 'SV', 'carga_repuestos',    'Carga dentro del vehículo',    'MAVERICK Carga (máximo 15 bultos; >15 cotizar)',    NULL,  NULL,  350.00, TRUE, 11),
 
     -- TEXAS (Houston, TX)
@@ -50,7 +48,6 @@ BEGIN
     (v_tx_id, 'SV', 'grandes',            'Grandes (Grande)',             'MAVERICK Grande — Texas',                           16.92, NULL, 2000.00, TRUE, 4),
     (v_tx_id, 'SV', 'extragrandes',       'Extragrandes',                 'MAVERICK Vehículo Extra Grande — Texas',            17.92, NULL, 2000.00, TRUE, 5),
     (v_tx_id, 'SV', 'extragrandes_1',     'Extragrandes I',               'MAVERICK Vehículo Extra Grande — Texas',            18.92, NULL, 2000.00, TRUE, 6),
-    (v_tx_id, 'SV', 'sobredimensionados', 'Sobredimensionados',           'MAVERICK Vehículo Extra Grande — Texas',            21.92, NULL, 2000.00, TRUE, 7),
     (v_tx_id, 'SV', 'carga_repuestos',    'Carga dentro del vehículo',    'MAVERICK Carga (máximo 15 bultos; >15 cotizar)',    NULL,  NULL,  350.00, TRUE, 11),
 
     -- CALIFORNIA (Gardena, CA)
@@ -60,7 +57,6 @@ BEGIN
     (v_ca_id, 'SV', 'grandes',            'Grandes (Grande)',             'MAVERICK Grande — California',                      16.92, NULL, 2150.00, TRUE, 4),
     (v_ca_id, 'SV', 'extragrandes',       'Extragrandes',                 'MAVERICK Vehículo Extra Grande — California',       17.92, NULL, 2150.00, TRUE, 5),
     (v_ca_id, 'SV', 'extragrandes_1',     'Extragrandes I',               'MAVERICK Vehículo Extra Grande — California',       18.92, NULL, 2150.00, TRUE, 6),
-    (v_ca_id, 'SV', 'sobredimensionados', 'Sobredimensionados',           'MAVERICK Vehículo Extra Grande — California',       21.92, NULL, 2150.00, TRUE, 7),
     (v_ca_id, 'SV', 'carga_repuestos',    'Carga dentro del vehículo',    'MAVERICK Carga (máximo 15 bultos; >15 cotizar)',    NULL,  NULL,  350.00, TRUE, 11)
   ON CONFLICT (yarda_id, pais_destino_codigo, categoria_codigo)
   DO UPDATE SET
@@ -72,4 +68,9 @@ BEGIN
     habilitado       = EXCLUDED.habilitado,
     orden            = EXCLUDED.orden,
     updated_at       = CURRENT_TIMESTAMP;
+
+  -- MAVERICK no cotiza sobredimensionados (19' a 21'11")
+  DELETE FROM "LogicticSS".tarifas_yarda_vehiculo
+  WHERE yarda_id IN (v_de_id, v_tx_id, v_fl_id, v_ca_id)
+    AND categoria_codigo = 'sobredimensionados';
 END $$;
