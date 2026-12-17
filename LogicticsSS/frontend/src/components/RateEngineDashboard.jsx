@@ -1807,6 +1807,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
     const cfg = cfgOverride || cargosConfig;
     const vehiculosLista = vehicles.slice(0, 2);
+    const esMaverick = String(yarda.proveedor_nombre || '').toUpperCase().includes('MAVERICK');
+    // Regla MAVERICK: Vehículos Silverado y Colorado deben enviarse a cotización especial
+    if (esMaverick && vehiculosLista.some((v) => /silverado|colorado/i.test(`${v.marca || ''} ${v.modelo || ''}`))) {
+      return null;
+    }
 
     const esGuatemala = paisCod === 'GT';
     const transporteRubros = [];
@@ -1840,7 +1845,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
           : 475;
         transporteRubros.push({
           concepto: `Carga de mercadería dentro del vehículo${vehTag}`,
-          monto: cargoCarga
+          monto: cargoCarga,
+          ...(esMaverick ? { nota: 'Máximo 15 bultos; si excede los 15 bultos, cotizar por separado.' } : {})
         });
       }
 
