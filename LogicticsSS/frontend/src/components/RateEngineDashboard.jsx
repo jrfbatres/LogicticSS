@@ -538,9 +538,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.font = `600 13.5px ${FONT}`;
       ctx.fillText(`Salida desde ${quote.ubicacion}${quote.destinoPais ? ` → ${quote.destinoPais}` : ''} · ${tipoLabel}`, PAD, y + 38);
 
-      ctx.fillStyle = '#64748b';
-      ctx.font = `400 11px ${FONT}`;
-      ctx.fillText(`Operado por ${quote.proveedor}`, PAD, y + 54);
+      // Proveedor oculto para el cliente final (solo se muestra yarda de salida)
 
       y += 66;
       ctx.strokeStyle = '#cbd5e1';
@@ -996,7 +994,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       lineY += 21;
       ctx.fillStyle = '#0f172a';
       ctx.font = `700 14px ${FONT}`;
-      ctx.fillText(`🏢 Sale desde yarda: ${yardaTxt}  ·  Operado por ${operadorTxt}`, W / 2, lineY, W - PAD * 2 - 24);
+      ctx.fillText(`🏢 Sale desde yarda: ${yardaTxt}`, W / 2, lineY, W - PAD * 2 - 24);
       lineY += 20;
       ctx.fillStyle = '#334155';
       ctx.font = `600 13.5px ${FONT}`;
@@ -1325,7 +1323,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       lineYCont += 21;
       ctx.fillStyle = '#0f172a';
       ctx.font = `700 14px ${FONT}`;
-      ctx.fillText(`🏢 Sale desde yarda: ${yardaTxt}  ·  Operado por ${operadorCont}`, W / 2, lineYCont, W - PAD * 2 - 24);
+      ctx.fillText(`🏢 Sale desde yarda: ${yardaTxt}`, W / 2, lineYCont, W - PAD * 2 - 24);
       lineYCont += 20;
       ctx.fillStyle = '#334155';
       ctx.font = `600 13.5px ${FONT}`;
@@ -5232,9 +5230,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                       ? `${selectedYardQuote.cantidadVehiculos} Vehículo${selectedYardQuote.cantidadVehiculos === 1 ? '' : 's'} en Contenedor`
                       : `${selectedYardQuote.tipo === 'pallet' ? 'Pallet' : (selectedYardQuote.tipo === '40_nor' ? "Contenedor 40' NOR" : `Contenedor ${selectedYardQuote.tipo} Pies`)}${selectedYardQuote.conVehiculo ? ' + Vehículo' : ''}`}
                   </div>
-                  <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', opacity: 0.7, marginTop: '2px' }}>
-                    Operado por {selectedYardQuote.proveedor}
-                  </div>
+
                 </div>
                 <button
                   onClick={() => setSelectedYardQuote(null)}
@@ -5467,7 +5463,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                             🚗 Vehículo: {vehiculosResumenTexto}
                           </div>
                           <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
-                            🏢 Sale desde yarda: {yardaResumenTxt} · Operado por {selectedYardQuote.proveedor || 'PORT TO PORT'}
+                            🏢 Sale desde yarda: {yardaResumenTxt}
                           </div>
                           <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
                             📍 {rutaSalidaResumenTexto}
@@ -5906,7 +5902,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           📦 {tipoCont}{vehiculosContTexto ? ` + 🚗 ${vehiculosContTexto}` : ''}
                         </div>
                         <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
-                          🏢 Sale desde yarda: {yardaContTxt} · Operado por {selectedYardQuote.proveedor || 'PORT TO PORT'}
+                          🏢 Sale desde yarda: {yardaContTxt}
                         </div>
                         <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
                           📍 Destino: {destinoContTxt}
