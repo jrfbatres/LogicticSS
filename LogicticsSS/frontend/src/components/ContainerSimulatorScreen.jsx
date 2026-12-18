@@ -471,7 +471,7 @@ function shadeHex(hex, percent) {
 }
 
 export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateToContenedor, isLightMode }) {
-  const [containerSize, setContainerSize] = useState('10');
+  const [containerSize, setContainerSize] = useState('40');
   const [unit, setUnit] = useState('m'); // 'm' | 'ft'
   const [activeCategory, setActiveCategory] = useState('all');
 
@@ -929,6 +929,17 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.08" />
           </linearGradient>
         </defs>
+
+        {/* Etiqueta de tamaño del contenedor visible dentro del canvas 3D */}
+        <g transform="translate(18, 16)" style={{ pointerEvents: 'none' }}>
+          <rect x="0" y="0" width="248" height="44" rx="10" fill="#022054" fillOpacity="0.94" stroke="#60a5fa" strokeWidth="1.2" />
+          <text x="14" y="19" fontSize="13.5" fontWeight="900" fill="#ffffff" letterSpacing="0.3">
+            CONTENEDOR {container.label.toUpperCase()}
+          </text>
+          <text x="14" y="35" fontSize="10.5" fontWeight="700" fill="#bfdbfe">
+            {fmtContSubtitle(container)}
+          </text>
+        </g>
 
         {/* Paredes traseras y piso del contenedor */}
         <polygon points={backWallPts} fill="url(#contWallBack)" stroke="#1e3a8a" strokeWidth="1.4" />
@@ -1605,6 +1616,9 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           onClick={() => setSelectedUid(null)}
         >
           {/* Contenedor base */}
+          <text x={padL} y="15" fontSize="12" fontWeight="900" fill="#022054">
+            CONTENEDOR {container.label.toUpperCase()} — {fmtContSubtitle(container)}
+          </text>
           <rect x={padL} y={padT} width={innerW} height={innerH} rx="6" fill="#f1f5f9" stroke="#0f172a" strokeWidth="2.5" />
 
           {/* Regla superior en pies */}
@@ -1755,8 +1769,8 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
               </text>
             </g>
           ))}
-          <text x={padL + innerW / 2} y={padT - 10} textAnchor="middle" fontSize="10" fontWeight="800" fill="#1e3a8a">
-            TECHO ({fmtLen(container.H)} altura interior)
+          <text x={padL + innerW / 2} y={padT - 10} textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#022054">
+            CONTENEDOR {container.label.toUpperCase()} · TECHO ({fmtLen(container.H)} altura interior)
           </text>
           {sortedByY.map((it) => {
             const d = getDims(it);
