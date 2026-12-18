@@ -114,23 +114,166 @@ const CATALOG_ITEMS = [
   { id: 'parrilla', cat: 'otros', name: 'Parrilla / Asador', icon: '🍖', L: 4.0, W: 2.0, H: 3.6, color: '#475569', canStand: false, sturdyTop: false }
 ];
 
-// Grupos de iconos para el toolbar compacto (al tocar un grupo abre popup con todos sus tamaños/modelos)
+// Grupos de iconos para el toolbar compacto (iconos vectoriales estilo iPhone/iOS + popup de tamaños)
 const TOOLBAR_GROUPS = [
-  { id: 'refri', cat: 'electro', label: 'Refrigeradores', icon: '❄️', color: '#0284c7', itemIds: ['refri_sencillo', 'refri_doble', 'refri_mini'] },
-  { id: 'cocina', cat: 'electro', label: 'Cocinas / Estufas', icon: '🔥', color: '#ea580c', itemIds: ['cocina_30', 'cocina_36'] },
-  { id: 'lavado', cat: 'electro', label: 'Lavadora y Secadora', icon: '🌀', color: '#2563eb', itemIds: ['lavadora', 'secadora'] },
-  { id: 'peq_electro', cat: 'electro', label: 'Microondas, Licuadora y Ventilador', icon: '📟', color: '#8b5cf6', itemIds: ['microondas', 'licuadora', 'ventilador'] },
-  { id: 'aires', cat: 'electro', label: 'Aires Acondicionados', icon: '🌬️', color: '#06b6d4', itemIds: ['ac_ventana', 'ac_split', 'ac_portatil'] },
-  { id: 'camas', cat: 'camas', label: 'Camas (Twin, Full, Queen, King)', icon: '🛏️', color: '#4f46e5', itemIds: ['cama_twin', 'cama_full', 'cama_queen', 'cama_king'] },
-  { id: 'dormitorio', cat: 'camas', label: 'Cómoda y Mesa de Noche', icon: '🗄️', color: '#b45309', itemIds: ['comoda', 'mesa_noche'] },
-  { id: 'sofas', cat: 'muebles', label: 'Sofás y Sillones', icon: '🛋️', color: '#059669', itemIds: ['sofa_3', 'sofa_2', 'sillon'] },
-  { id: 'comedor', cat: 'muebles', label: 'Comedor y Mueble TV', icon: '🍽️', color: '#92400e', itemIds: ['mesa_comedor', 'silla_comedor', 'mueble_tv'] },
-  { id: 'tvs', cat: 'tv', label: 'Televisores (32" a 85")', icon: '📺', color: '#1e293b', itemIds: ['tv_43', 'tv_55', 'tv_75', 'tv_85'] },
-  { id: 'computo', cat: 'tv', label: 'Computadoras e Impresoras', icon: '🖥️', color: '#475569', itemIds: ['computadora', 'impresora', 'laptop'] },
-  { id: 'cajas', cat: 'cajas', label: 'Cajas y Barriles', icon: '📦', color: '#d97706', itemIds: ['caja_s', 'caja_m', 'caja_l', 'caja_xl', 'barril'] },
-  { id: 'herramientas', cat: 'otros', label: 'Escaleras y Herramientas', icon: '🛠️', color: '#dc2626', itemIds: ['escalera_tijera', 'escalera_ext', 'taladro', 'sierra_mesa', 'sierra_inglete', 'compresor', 'herramientas'] },
-  { id: 'bicis', cat: 'otros', label: 'Bicicletas y Parrilla', icon: '🚲', color: '#ef4444', itemIds: ['bici_adulto', 'bici_nino', 'parrilla'] }
+  { id: 'refri', cat: 'electro', label: 'Refrigeradores', icon: '❄️', color: '#0284c7', grad: 'linear-gradient(145deg, #38bdf8 0%, #0284c7 100%)', itemIds: ['refri_sencillo', 'refri_doble', 'refri_mini'] },
+  { id: 'cocina', cat: 'electro', label: 'Cocinas / Estufas', icon: '🔥', color: '#ea580c', grad: 'linear-gradient(145deg, #fb923c 0%, #ea580c 100%)', itemIds: ['cocina_30', 'cocina_36'] },
+  { id: 'lavado', cat: 'electro', label: 'Lavadora y Secadora', icon: '🌀', color: '#2563eb', grad: 'linear-gradient(145deg, #60a5fa 0%, #2563eb 100%)', itemIds: ['lavadora', 'secadora'] },
+  { id: 'peq_electro', cat: 'electro', label: 'Microondas, Licuadora y Ventilador', icon: '📟', color: '#7c3aed', grad: 'linear-gradient(145deg, #a78bfa 0%, #7c3aed 100%)', itemIds: ['microondas', 'licuadora', 'ventilador'] },
+  { id: 'aires', cat: 'electro', label: 'Aires Acondicionados', icon: '🌬️', color: '#0891b2', grad: 'linear-gradient(145deg, #22d3ee 0%, #0891b2 100%)', itemIds: ['ac_ventana', 'ac_split', 'ac_portatil'] },
+  { id: 'camas', cat: 'camas', label: 'Camas (Twin, Full, Queen, King)', icon: '🛏️', color: '#4f46e5', grad: 'linear-gradient(145deg, #818cf8 0%, #4338ca 100%)', itemIds: ['cama_twin', 'cama_full', 'cama_queen', 'cama_king'] },
+  { id: 'dormitorio', cat: 'camas', label: 'Cómoda y Mesa de Noche', icon: '🗄️', color: '#b45309', grad: 'linear-gradient(145deg, #f59e0b 0%, #b45309 100%)', itemIds: ['comoda', 'mesa_noche'] },
+  { id: 'sofas', cat: 'muebles', label: 'Sofás y Sillones', icon: '🛋️', color: '#059669', grad: 'linear-gradient(145deg, #34d399 0%, #059669 100%)', itemIds: ['sofa_3', 'sofa_2', 'sillon'] },
+  { id: 'comedor', cat: 'muebles', label: 'Comedor y Mueble TV', icon: '🍽️', color: '#92400e', grad: 'linear-gradient(145deg, #d97706 0%, #92400e 100%)', itemIds: ['mesa_comedor', 'silla_comedor', 'mueble_tv'] },
+  { id: 'tvs', cat: 'tv', label: 'Televisores (32" a 85")', icon: '📺', color: '#1e293b', grad: 'linear-gradient(145deg, #475569 0%, #0f172a 100%)', itemIds: ['tv_43', 'tv_55', 'tv_75', 'tv_85'] },
+  { id: 'computo', cat: 'tv', label: 'Computadoras e Impresoras', icon: '🖥️', color: '#334155', grad: 'linear-gradient(145deg, #64748b 0%, #334155 100%)', itemIds: ['computadora', 'impresora', 'laptop'] },
+  { id: 'cajas', cat: 'cajas', label: 'Cajas y Barriles', icon: '📦', color: '#d97706', grad: 'linear-gradient(145deg, #fbbf24 0%, #b45309 100%)', itemIds: ['caja_s', 'caja_m', 'caja_l', 'caja_xl', 'barril'] },
+  { id: 'herramientas', cat: 'otros', label: 'Escaleras y Herramientas', icon: '🛠️', color: '#dc2626', grad: 'linear-gradient(145deg, #f87171 0%, #dc2626 100%)', itemIds: ['escalera_tijera', 'escalera_ext', 'taladro', 'sierra_mesa', 'sierra_inglete', 'compresor', 'herramientas'] },
+  { id: 'bicis', cat: 'otros', label: 'Bicicletas y Parrilla', icon: '🚲', color: '#e11d48', grad: 'linear-gradient(145deg, #fb7185 0%, #e11d48 100%)', itemIds: ['bici_adulto', 'bici_nino', 'parrilla'] }
 ];
+
+// Iconos vectoriales nítidos estilo iOS / iPhone (reconocibles al instante)
+function renderGroupSvgIcon(groupId, size = 26) {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: '#ffffff', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  switch (groupId) {
+    case 'refri':
+      return (
+        <svg {...common}>
+          <rect x="6" y="2.5" width="12" height="19" rx="2" fill="rgba(255,255,255,0.16)" />
+          <line x1="6" y1="9.5" x2="18" y2="9.5" />
+          <line x1="9" y1="5.5" x2="9" y2="7.5" strokeWidth="2.2" />
+          <line x1="9" y1="12" x2="9" y2="16" strokeWidth="2.2" />
+        </svg>
+      );
+    case 'cocina':
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="16" height="17" rx="2" fill="rgba(255,255,255,0.14)" />
+          <line x1="4" y1="8.5" x2="20" y2="8.5" />
+          <circle cx="8" cy="6.2" r="0.9" fill="#ffffff" />
+          <circle cx="12" cy="6.2" r="0.9" fill="#ffffff" />
+          <circle cx="16" cy="6.2" r="0.9" fill="#ffffff" />
+          <rect x="7" y="11.5" width="10" height="6.5" rx="1" fill="rgba(255,255,255,0.22)" />
+          <line x1="9" y1="10" x2="15" y2="10" />
+        </svg>
+      );
+    case 'lavado':
+      return (
+        <svg {...common}>
+          <rect x="4" y="3" width="16" height="18" rx="2" fill="rgba(255,255,255,0.14)" />
+          <line x1="4" y1="7.5" x2="20" y2="7.5" />
+          <circle cx="7.5" cy="5.2" r="0.8" fill="#ffffff" />
+          <circle cx="10.5" cy="5.2" r="0.8" fill="#ffffff" />
+          <circle cx="12" cy="14" r="4.3" fill="rgba(255,255,255,0.2)" />
+          <path d="M9.5 14.3c1-1.2 2 1.2 3 0s2 0 2 0" />
+        </svg>
+      );
+    case 'peq_electro':
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="6" width="19" height="12" rx="2" fill="rgba(255,255,255,0.15)" />
+          <rect x="5" y="8.5" width="10" height="7" rx="1" fill="rgba(255,255,255,0.22)" />
+          <circle cx="18.2" cy="10" r="0.9" fill="#ffffff" />
+          <circle cx="18.2" cy="13.5" r="0.9" fill="#ffffff" />
+        </svg>
+      );
+    case 'aires':
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="4.5" width="19" height="8" rx="2" fill="rgba(255,255,255,0.18)" />
+          <line x1="6" y1="10" x2="18" y2="10" />
+          <path d="M7 15.5c0 1.8-1 2.8-1 4" />
+          <path d="M12 15.5c0 1.8 0 2.8 0 4" />
+          <path d="M17 15.5c0 1.8 1 2.8 1 4" />
+        </svg>
+      );
+    case 'camas':
+      return (
+        <svg {...common}>
+          <path d="M3 18v-9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9" />
+          <path d="M3 13h18" />
+          <rect x="5.5" y="9" width="4.5" height="3.5" rx="1" fill="rgba(255,255,255,0.28)" />
+          <path d="M3 16h18" />
+        </svg>
+      );
+    case 'dormitorio':
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="16" height="15" rx="2" fill="rgba(255,255,255,0.15)" />
+          <line x1="4" y1="9" x2="20" y2="9" />
+          <line x1="4" y1="14" x2="20" y2="14" />
+          <line x1="10.5" y1="6.5" x2="13.5" y2="6.5" />
+          <line x1="10.5" y1="11.5" x2="13.5" y2="11.5" />
+          <line x1="10.5" y1="16.5" x2="13.5" y2="16.5" />
+          <line x1="6.5" y1="19" x2="6.5" y2="21" />
+          <line x1="17.5" y1="19" x2="17.5" y2="21" />
+        </svg>
+      );
+    case 'sofas':
+      return (
+        <svg {...common}>
+          <path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3" fill="rgba(255,255,255,0.16)" />
+          <path d="M3 12a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h0a2 2 0 0 1 2 2v5H3v-5z" fill="rgba(255,255,255,0.24)" />
+          <line x1="5" y1="17" x2="5" y2="19.5" />
+          <line x1="19" y1="17" x2="19" y2="19.5" />
+        </svg>
+      );
+    case 'comedor':
+      return (
+        <svg {...common}>
+          <rect x="3" y="9" width="18" height="3" rx="1" fill="rgba(255,255,255,0.25)" />
+          <line x1="6" y1="12" x2="6" y2="19" />
+          <line x1="18" y1="12" x2="18" y2="19" />
+          <line x1="12" y1="12" x2="12" y2="19" />
+        </svg>
+      );
+    case 'tvs':
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="4.5" width="19" height="12.5" rx="2" fill="rgba(255,255,255,0.18)" />
+          <line x1="8" y1="20" x2="16" y2="20" />
+          <line x1="12" y1="17" x2="12" y2="20" />
+          <path d="M6 8l3-1.5" strokeOpacity="0.7" />
+        </svg>
+      );
+    case 'computo':
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="11" rx="1.8" fill="rgba(255,255,255,0.18)" />
+          <path d="M2 18.5h20" strokeWidth="2.2" />
+          <line x1="10" y1="15" x2="14" y2="15" />
+        </svg>
+      );
+    case 'cajas':
+      return (
+        <svg {...common}>
+          <path d="M12 3L3.5 7.5v9L12 21l8.5-4.5v-9L12 3z" fill="rgba(255,255,255,0.18)" />
+          <polyline points="3.5 7.5 12 12 20.5 7.5" />
+          <line x1="12" y1="12" x2="12" y2="21" />
+          <line x1="7.8" y1="5.2" x2="16.2" y2="9.8" strokeOpacity="0.8" />
+        </svg>
+      );
+    case 'herramientas':
+      return (
+        <svg {...common}>
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a5 5 0 0 1-6.9 6.9l-6.6 6.6a2 2 0 0 1-2.8-2.8l6.6-6.6a5 5 0 0 1 6.9-6.9l-3.3 2.9z" fill="rgba(255,255,255,0.18)" />
+        </svg>
+      );
+    case 'bicis':
+      return (
+        <svg {...common}>
+          <circle cx="6" cy="16.5" r="3.5" fill="rgba(255,255,255,0.15)" />
+          <circle cx="18" cy="16.5" r="3.5" fill="rgba(255,255,255,0.15)" />
+          <path d="M6 16.5L10.5 9h4l3.5 7.5" />
+          <path d="M10.5 9L12 16.5h6" />
+          <line x1="9" y1="9" x2="12" y2="9" />
+          <path d="M14.5 9l1.5-2.5h2" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
 
 const EPS = 0.001;
 
@@ -2187,17 +2330,19 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             )}
           </div>
 
-          {/* Grid compacto de iconos agrupados (al tocar abre popup de tamaños) */}
+          {/* Grid compacto de iconos agrupados estilo iPhone/iOS (al tocar abre popup de tamaños) */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(52px, 1fr))' : 'repeat(3, 1fr)',
-            gap: '0.45rem',
+            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(56px, 1fr))' : 'repeat(3, 1fr)',
+            gap: '0.6rem',
+            alignContent: 'start',
             overflowY: 'auto',
-            paddingRight: '2px',
+            padding: '6px 6px 6px 2px',
             flex: 1
           }}>
             {filteredGroups.map((g) => {
               const tip = `${g.label} (${g.itemIds.length} opciones)`;
+              const isHov = hoveredCatalogItem?.id === g.id;
               return (
                 <button
                   key={g.id}
@@ -2212,47 +2357,41 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                   }}
                   style={{
                     position: 'relative',
-                    height: '54px',
-                    borderRadius: '10px',
-                    border: `1.5px solid ${hoveredCatalogItem?.id === g.id ? '#2563eb' : (isLightMode ? '#e2e8f0' : '#334155')}`,
-                    background: isLightMode ? '#f8fafc' : '#1e293b',
+                    height: '58px',
+                    borderRadius: '15px',
+                    border: isHov ? '2px solid #2563eb' : '1px solid rgba(15, 23, 42, 0.08)',
+                    background: g.grad || g.color,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     cursor: 'pointer',
                     padding: 0,
-                    transition: 'transform 0.1s ease, border-color 0.12s ease'
+                    boxShadow: isHov
+                      ? '0 8px 18px rgba(37, 99, 235, 0.30), inset 0 1px 0 rgba(255,255,255,0.45)'
+                      : '0 4px 10px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255,255,255,0.38)',
+                    transform: isHov ? 'translateY(-1px) scale(1.03)' : 'none',
+                    transition: 'transform 0.12s ease, box-shadow 0.12s ease'
                   }}
                 >
-                  <span style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: g.color,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '1.3rem',
-                    boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.18)'
-                  }}>
-                    {g.icon}
-                  </span>
+                  {renderGroupSvgIcon(g.id, 28)}
                   <span style={{
                     position: 'absolute',
-                    right: '3px',
-                    bottom: '3px',
-                    minWidth: '16px',
-                    height: '16px',
-                    padding: '0 3px',
+                    right: '-4px',
+                    top: '-4px',
+                    minWidth: '18px',
+                    height: '18px',
+                    padding: '0 4px',
                     borderRadius: '999px',
-                    background: '#022054',
+                    background: '#0f172a',
                     color: '#ffffff',
-                    fontSize: '9.5px',
+                    border: '1.5px solid #ffffff',
+                    fontSize: '10px',
                     fontWeight: 900,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    lineHeight: 1
+                    lineHeight: 1,
+                    boxShadow: '0 2px 5px rgba(0,0,0,0.25)'
                   }}>
                     {g.itemIds.length}
                   </span>
@@ -2297,16 +2436,16 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
                 <span style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '10px',
-                  background: activeGroupPopup.color,
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '12px',
+                  background: activeGroupPopup.grad || activeGroupPopup.color,
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '1.25rem'
+                  boxShadow: '0 4px 10px rgba(15, 23, 42, 0.2)'
                 }}>
-                  {activeGroupPopup.icon}
+                  {renderGroupSvgIcon(activeGroupPopup.id, 24)}
                 </span>
                 <div>
                   <div style={{ fontSize: '0.96rem', fontWeight: 900 }}>{activeGroupPopup.label}</div>
