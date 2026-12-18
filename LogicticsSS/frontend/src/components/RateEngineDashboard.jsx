@@ -788,7 +788,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     setCopyImageStatus('copying');
     try {
       const W = 760;
-      const H = 895;
+      const H = 945;
       const PAD = 34;
       const FONT = 'Segoe UI, Inter, system-ui, -apple-system, sans-serif';
       const fmt = (n) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -969,9 +969,11 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         ctx.fillText('Exoneración de impuestos', pillX + 48, pillY + 26);
       }
 
-      // 3.5) Banda informativa: Vehículo y Desde dónde
+      // 3.5) Banda informativa: Cliente, Vehículo, Yarda de salida y Operador
+      const clienteNombreTxt = (leadContact?.nombre || saveQuoteName || '').trim();
+      const operadorTxt = quote.proveedor || 'PORT TO PORT';
       const infoY = esSV ? 298 : 254;
-      const infoH = 54;
+      const infoH = clienteNombreTxt ? 96 : 76;
       ctx.fillStyle = '#f8fafc';
       roundRect(PAD, infoY, W - PAD * 2, infoH, 12);
       ctx.fill();
@@ -981,12 +983,24 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.stroke();
 
       ctx.textAlign = 'center';
+      let lineY = infoY + 21;
+      if (clienteNombreTxt) {
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = `800 15px ${FONT}`;
+        ctx.fillText(`👤 Cliente: ${clienteNombreTxt}`, W / 2, lineY, W - PAD * 2 - 24);
+        lineY += 21;
+      }
       ctx.fillStyle = '#0a1931';
       ctx.font = `800 16px ${FONT}`;
-      ctx.fillText(`🚗 Vehículo: ${vehiculosTexto}`, W / 2, infoY + 22, W - PAD * 2 - 24);
+      ctx.fillText(`🚗 Vehículo: ${vehiculosTexto}`, W / 2, lineY, W - PAD * 2 - 24);
+      lineY += 21;
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 14px ${FONT}`;
+      ctx.fillText(`🏢 Sale desde yarda: ${yardaTxt}  ·  Operado por ${operadorTxt}`, W / 2, lineY, W - PAD * 2 - 24);
+      lineY += 20;
       ctx.fillStyle = '#334155';
-      ctx.font = `600 14.5px ${FONT}`;
-      ctx.fillText(`📍 ${rutaSalidaTexto}`, W / 2, infoY + 43, W - PAD * 2 - 24);
+      ctx.font = `600 13.5px ${FONT}`;
+      ctx.fillText(`📍 ${rutaSalidaTexto}`, W / 2, lineY, W - PAD * 2 - 24);
 
       // 4) Filas de beneficios (El Salvador con aduana/placas vs Guatemala solo hasta aduana)
       const beneficios = esSV
@@ -1171,8 +1185,10 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             { icon: '📦', titulo: esPallet ? 'Envío consolidado por pallet' : 'Contenedor exclusivo', desc: `${tipoCont} directo desde USA hacia ${quote.destinoPais}.` }
           ];
 
+      const clienteNombreCont = (leadContact?.nombre || saveQuoteName || '').trim();
+      const operadorCont = quote.proveedor || 'PORT TO PORT';
       const infoY = esSV ? 298 : 254;
-      const infoH = 54;
+      const infoH = clienteNombreCont ? 96 : 76;
       const byStart = infoY + infoH + 16;
       const boxY = byStart + beneficios.length * 70 + 8;
       const boxH = 88;
@@ -1295,13 +1311,25 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       ctx.stroke();
 
       ctx.textAlign = 'center';
+      let lineYCont = infoY + 21;
+      if (clienteNombreCont) {
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = `800 15px ${FONT}`;
+        ctx.fillText(`👤 Cliente: ${clienteNombreCont}`, W / 2, lineYCont, W - PAD * 2 - 24);
+        lineYCont += 21;
+      }
       ctx.fillStyle = '#0a1931';
       ctx.font = `800 16px ${FONT}`;
       const tituloCarga = vehiculosTexto ? `📦 ${tipoCont}  +  🚗 ${vehiculosTexto}` : `📦 ${tipoCont}`;
-      ctx.fillText(tituloCarga, W / 2, infoY + 22, W - PAD * 2 - 24);
+      ctx.fillText(tituloCarga, W / 2, lineYCont, W - PAD * 2 - 24);
+      lineYCont += 21;
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 14px ${FONT}`;
+      ctx.fillText(`🏢 Sale desde yarda: ${yardaTxt}  ·  Operado por ${operadorCont}`, W / 2, lineYCont, W - PAD * 2 - 24);
+      lineYCont += 20;
       ctx.fillStyle = '#334155';
-      ctx.font = `600 14.5px ${FONT}`;
-      ctx.fillText(`📍 Saliendo desde yarda: ${yardaTxt}  →  ${destSvTxt}`, W / 2, infoY + 43, W - PAD * 2 - 24);
+      ctx.font = `600 13.5px ${FONT}`;
+      ctx.fillText(`📍 Destino: ${destSvTxt}`, W / 2, lineYCont, W - PAD * 2 - 24);
 
       // 4) Lista de beneficios
       let by = byStart;
@@ -5430,20 +5458,28 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           )}
                         </div>
 
-                        {/* Vehículo y Desde dónde */}
+                        {/* Cliente, Vehículo, Yarda de salida y Operador */}
                         <div style={{
                           marginTop: '0.65rem',
                           background: '#f8fafc',
                           border: '1px solid #cbd5e1',
                           borderRadius: '10px',
-                          padding: '0.55rem 0.75rem',
+                          padding: '0.6rem 0.75rem',
                           textAlign: 'center',
-                          lineHeight: 1.35
+                          lineHeight: 1.4
                         }}>
+                          {(leadContact?.nombre || saveQuoteName) && (
+                            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1d4ed8', marginBottom: '2px' }}>
+                              👤 Cliente: {leadContact?.nombre || saveQuoteName}
+                            </div>
+                          )}
                           <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0a1931' }}>
                             🚗 Vehículo: {vehiculosResumenTexto}
                           </div>
-                          <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
+                            🏢 Sale desde yarda: {yardaResumenTxt} · Operado por {selectedYardQuote.proveedor || 'PORT TO PORT'}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
                             📍 {rutaSalidaResumenTexto}
                           </div>
                         </div>
@@ -5861,21 +5897,29 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                         )}
                       </div>
 
-                      {/* Contenedor (+ Vehículo) y Ruta */}
+                      {/* Cliente, Contenedor (+ Vehículo), Yarda de salida y Operador */}
                       <div style={{
                         marginTop: '0.65rem',
                         background: '#f8fafc',
                         border: '1px solid #cbd5e1',
                         borderRadius: '10px',
-                        padding: '0.55rem 0.75rem',
+                        padding: '0.6rem 0.75rem',
                         textAlign: 'center',
-                        lineHeight: 1.35
+                        lineHeight: 1.4
                       }}>
+                        {(leadContact?.nombre || saveQuoteName) && (
+                          <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1d4ed8', marginBottom: '2px' }}>
+                            👤 Cliente: {leadContact?.nombre || saveQuoteName}
+                          </div>
+                        )}
                         <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0a1931' }}>
                           📦 {tipoCont}{vehiculosContTexto ? ` + 🚗 ${vehiculosContTexto}` : ''}
                         </div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
-                          📍 Saliendo desde yarda: {yardaContTxt} → {destinoContTxt}
+                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginTop: '2px' }}>
+                          🏢 Sale desde yarda: {yardaContTxt} · Operado por {selectedYardQuote.proveedor || 'PORT TO PORT'}
+                        </div>
+                        <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', marginTop: '2px' }}>
+                          📍 Destino: {destinoContTxt}
                         </div>
                       </div>
 
