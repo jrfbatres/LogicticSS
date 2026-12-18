@@ -4083,26 +4083,16 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                       )}
                     </div>
 
-                    {/* State */}
+                    {/* State (solo lectura — se llena al digitar ZIP o tocar un estado en el mapa) */}
                     <div style={{ position: 'relative', flex: 1 }}>
-                      <Map size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)', pointerEvents: 'none' }} />
-                      <select
+                      <Map size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-secondary)' }} />
+                      <input
+                        type="text"
                         value={state}
-                        onChange={handleUsStateDropdownChange}
-                        disabled={isZipResolved}
-                        style={{
-                          ...(isZipResolved ? disabledStyle : inputStyle),
-                          cursor: isZipResolved ? 'not-allowed' : 'pointer',
-                          appearance: 'auto'
-                        }}
-                      >
-                        <option value="">Estado (USA)</option>
-                        {US_STATES_MAIN_ZIP.map((st) => (
-                          <option key={st.abbr} value={st.abbr}>
-                            {st.name} ({st.abbr})
-                          </option>
-                        ))}
-                      </select>
+                        readOnly
+                        style={disabledStyle}
+                        placeholder="Estado"
+                      />
                     </div>
                   </div>
                 </div>

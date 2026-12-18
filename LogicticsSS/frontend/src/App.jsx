@@ -112,7 +112,7 @@ function App() {
   }, [isLightMode]);
 
   useEffect(() => {
-    if (currentView === 'landing' || currentView === 'configuracion' || currentView === 'simulador') {
+    if (currentView === 'landing' || currentView === 'configuracion' || currentView === 'simulador' || isMobile) {
       document.body.classList.add('landing-view');
       document.body.classList.remove('map-view');
       document.documentElement.style.overflowY = 'auto';
@@ -127,7 +127,7 @@ function App() {
       document.body.style.overflowY = 'hidden';
       document.body.style.height = '100vh';
     }
-  }, [currentView]);
+  }, [currentView, isMobile]);
 
   // Vistas del sistema
   if (currentView === 'landing') {

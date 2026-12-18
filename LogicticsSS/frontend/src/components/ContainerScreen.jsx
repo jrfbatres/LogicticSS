@@ -27,10 +27,12 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
   return (
     <div className="app-container" style={{ 
       width: '100vw', 
-      height: '100vh', 
+      height: isMobile ? 'auto' : '100vh',
+      minHeight: '100vh',
       display: 'flex', 
       flexDirection: isMobile ? 'column' : 'row',
-      overflow: 'hidden' 
+      overflow: isMobile ? 'visible' : 'hidden',
+      overflowX: 'hidden'
     }}>
       
       {/* =========================================================================
@@ -71,59 +73,18 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
             <ArrowLeft size={13} strokeWidth={2.5} /> Sitio
           </button>
 
-          {/* Switcher Móvil: Cotizador vs Mapa vs Asistente */}
+          {/* Título móvil (el mapa siempre aparece debajo del formulario) */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
-            background: isLightMode ? '#f1f5f9' : '#1e293b',
-            borderRadius: '8px',
-            padding: '2px',
+            justifyContent: 'center',
+            gap: '0.35rem',
             flex: 1,
-            justifyContent: 'center'
+            fontSize: '0.86rem',
+            fontWeight: 800,
+            color: isLightMode ? '#0f172a' : '#f8fafc'
           }}>
-            <button
-              onClick={() => setMobileTab('form')}
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.3rem',
-                padding: '0.42rem 0.35rem',
-                borderRadius: '6px',
-                border: 'none',
-                background: mobileTab === 'form' ? (isLightMode ? '#ffffff' : '#334155') : 'transparent',
-                color: mobileTab === 'form' ? '#2563eb' : 'var(--text-secondary)',
-                fontWeight: mobileTab === 'form' ? 800 : 600,
-                fontSize: '0.74rem',
-                cursor: 'pointer',
-                boxShadow: mobileTab === 'form' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
-              }}
-            >
-              <FileText size={13} /> Cotizador
-            </button>
-
-            <button
-              onClick={() => setMobileTab('map')}
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.3rem',
-                padding: '0.42rem 0.35rem',
-                borderRadius: '6px',
-                border: 'none',
-                background: mobileTab === 'map' ? (isLightMode ? '#ffffff' : '#334155') : 'transparent',
-                color: mobileTab === 'map' ? '#2563eb' : 'var(--text-secondary)',
-                fontWeight: mobileTab === 'map' ? 800 : 600,
-                fontSize: '0.74rem',
-                cursor: 'pointer',
-                boxShadow: mobileTab === 'map' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
-              }}
-            >
-              <Map size={13} /> Ver Mapa
-            </button>
+            <Container size={15} color="#2563eb" /> Cotización de Contenedor
           </div>
 
           {/* Theme Toggle */}
@@ -151,17 +112,17 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
       {/* PANEL IZQUIERDO: FORMULARIO Y COTIZADOR DE CONTENEDORES */}
       <div style={{ 
         width: isMobile ? '100%' : `${leftPanelWidth}px`, 
-        height: isMobile ? '100%' : '100vh',
+        height: isMobile ? 'auto' : '100vh',
         background: 'var(--panel-bg)', 
         borderRight: isMobile ? 'none' : '1px solid var(--border-color)', 
         position: 'relative', 
         flexShrink: 0, 
-        flexGrow: isMobile ? 1 : 0,
-        display: (!isMobile || mobileTab === 'form') ? 'flex' : 'none', 
+        flexGrow: 0,
+        display: 'flex', 
         flexDirection: 'column'
       }}>
         {/* Formulario y Tarifario */}
-        <div style={{ flex: 1, overflowY: 'auto' }}>
+        <div style={{ flex: isMobile ? 'none' : 1, overflowY: isMobile ? 'visible' : 'auto' }}>
           <RateEngineDashboard 
             mode="contenedor"
             mapSelectedState={mapSelectedState}
@@ -230,15 +191,16 @@ export default function ContainerScreen({ onNavigate, onBackToLanding, isLightMo
         )}
       </div>
 
-      {/* CONTENIDO PRINCIPAL: BARRA SUPERIOR SOBRE EL MAPA + MAPA */}
+      {/* CONTENIDO PRINCIPAL: BARRA SUPERIOR SOBRE EL MAPA + MAPA (ABAJO DEL FORMULARIO EN CELULAR) */}
       <div 
         className="main-content" 
         style={{ 
-          display: (!isMobile || mobileTab === 'map') ? 'flex' : 'none', 
+          display: 'flex', 
           flexDirection: 'column', 
-          flex: 1, 
+          flex: isMobile ? 'none' : 1, 
           width: isMobile ? '100%' : 'auto',
-          height: isMobile ? '100%' : '100vh',
+          height: isMobile ? '420px' : '100vh',
+          borderTop: isMobile ? '2px solid var(--border-color)' : 'none',
           position: 'relative', 
           overflow: 'hidden' 
         }}
