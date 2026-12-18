@@ -6133,7 +6133,6 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         {/* Popup previo a Cotizar: pide Nombre y Teléfono antes de mostrar y guarda histórico automático */}
         {showPreQuoteLeadModal && createPortal(
           <div
-            onClick={() => setShowPreQuoteLeadModal(false)}
             style={{
               position: 'fixed',
               inset: 0,
@@ -6255,23 +6254,41 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  style={{
-                    width: '100%',
-                    padding: '0.72rem 1rem',
-                    borderRadius: '9px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #022054 0%, #2865AF 100%)',
-                    color: '#ffffff',
-                    fontWeight: 800,
-                    fontSize: '0.94rem',
-                    cursor: 'pointer',
-                    marginTop: '0.15rem'
-                  }}
-                >
-                  Ver mi cotización →
-                </button>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: '0.6rem', marginTop: '0.2rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowPreQuoteLeadModal(false)}
+                    style={{
+                      width: '100%',
+                      padding: '0.72rem 0.9rem',
+                      borderRadius: '9px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-color)',
+                      color: 'var(--text-primary)',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    ← Regresar
+                  </button>
+                  <button
+                    type="submit"
+                    style={{
+                      width: '100%',
+                      padding: '0.72rem 1rem',
+                      borderRadius: '9px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #022054 0%, #2865AF 100%)',
+                      color: '#ffffff',
+                      fontWeight: 800,
+                      fontSize: '0.92rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Continuar →
+                  </button>
+                </div>
               </form>
             </div>
           </div>,
