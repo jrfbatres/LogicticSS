@@ -114,6 +114,24 @@ const CATALOG_ITEMS = [
   { id: 'parrilla', cat: 'otros', name: 'Parrilla / Asador', icon: '🍖', L: 4.0, W: 2.0, H: 3.6, color: '#475569', canStand: false, sturdyTop: false }
 ];
 
+// Grupos de iconos para el toolbar compacto (al tocar un grupo abre popup con todos sus tamaños/modelos)
+const TOOLBAR_GROUPS = [
+  { id: 'refri', cat: 'electro', label: 'Refrigeradores', icon: '❄️', color: '#0284c7', itemIds: ['refri_sencillo', 'refri_doble', 'refri_mini'] },
+  { id: 'cocina', cat: 'electro', label: 'Cocinas / Estufas', icon: '🔥', color: '#ea580c', itemIds: ['cocina_30', 'cocina_36'] },
+  { id: 'lavado', cat: 'electro', label: 'Lavadora y Secadora', icon: '🌀', color: '#2563eb', itemIds: ['lavadora', 'secadora'] },
+  { id: 'peq_electro', cat: 'electro', label: 'Microondas, Licuadora y Ventilador', icon: '📟', color: '#8b5cf6', itemIds: ['microondas', 'licuadora', 'ventilador'] },
+  { id: 'aires', cat: 'electro', label: 'Aires Acondicionados', icon: '🌬️', color: '#06b6d4', itemIds: ['ac_ventana', 'ac_split', 'ac_portatil'] },
+  { id: 'camas', cat: 'camas', label: 'Camas (Twin, Full, Queen, King)', icon: '🛏️', color: '#4f46e5', itemIds: ['cama_twin', 'cama_full', 'cama_queen', 'cama_king'] },
+  { id: 'dormitorio', cat: 'camas', label: 'Cómoda y Mesa de Noche', icon: '🗄️', color: '#b45309', itemIds: ['comoda', 'mesa_noche'] },
+  { id: 'sofas', cat: 'muebles', label: 'Sofás y Sillones', icon: '🛋️', color: '#059669', itemIds: ['sofa_3', 'sofa_2', 'sillon'] },
+  { id: 'comedor', cat: 'muebles', label: 'Comedor y Mueble TV', icon: '🍽️', color: '#92400e', itemIds: ['mesa_comedor', 'silla_comedor', 'mueble_tv'] },
+  { id: 'tvs', cat: 'tv', label: 'Televisores (32" a 85")', icon: '📺', color: '#1e293b', itemIds: ['tv_43', 'tv_55', 'tv_75', 'tv_85'] },
+  { id: 'computo', cat: 'tv', label: 'Computadoras e Impresoras', icon: '🖥️', color: '#475569', itemIds: ['computadora', 'impresora', 'laptop'] },
+  { id: 'cajas', cat: 'cajas', label: 'Cajas y Barriles', icon: '📦', color: '#d97706', itemIds: ['caja_s', 'caja_m', 'caja_l', 'caja_xl', 'barril'] },
+  { id: 'herramientas', cat: 'otros', label: 'Escaleras y Herramientas', icon: '🛠️', color: '#dc2626', itemIds: ['escalera_tijera', 'escalera_ext', 'taladro', 'sierra_mesa', 'sierra_inglete', 'compresor', 'herramientas'] },
+  { id: 'bicis', cat: 'otros', label: 'Bicicletas y Parrilla', icon: '🚲', color: '#ef4444', itemIds: ['bici_adulto', 'bici_nino', 'parrilla'] }
+];
+
 const EPS = 0.001;
 
 // Dimensiones efectivas según rotación en piso (rot90) y orientación vertical (vertical)
@@ -331,6 +349,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
   const [overflowItems, setOverflowItems] = useState([]);
   const [selectedUid, setSelectedUid] = useState(null);
   const [hoveredCatalogItem, setHoveredCatalogItem] = useState(null);
+  const [activeGroupPopup, setActiveGroupPopup] = useState(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
 
@@ -667,10 +686,17 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
     };
   }, [items, container]);
 
-  const filteredCatalog = useMemo(
-    () => (activeCategory === 'all' ? CATALOG_ITEMS : CATALOG_ITEMS.filter((c) => c.cat === activeCategory)),
+  const filteredGroups = useMemo(
+    () => (activeCategory === 'all' ? TOOLBAR_GROUPS : TOOLBAR_GROUPS.filter((g) => g.cat === activeCategory)),
     [activeCategory]
   );
+
+  const popupGroupItems = useMemo(() => {
+    if (!activeGroupPopup) return [];
+    return activeGroupPopup.itemIds
+      .map((id) => CATALOG_ITEMS.find((c) => c.id === id))
+      .filter(Boolean);
+  }, [activeGroupPopup]);
 
   // =========================================================================
   // RENDERIZADOR 3D ISOMÉTRICO (SVG)
@@ -2148,47 +2174,47 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             {hoveredCatalogItem ? (
               <>
                 <div style={{ fontSize: '0.73rem', fontWeight: 800, color: isLightMode ? '#1e3a8a' : '#93c5fd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {hoveredCatalogItem.name}
+                  {hoveredCatalogItem.label}
                 </div>
                 <div style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 600 }}>
-                  {fmtDimTriple(hoveredCatalogItem.L, hoveredCatalogItem.W, hoveredCatalogItem.H)}
+                  {hoveredCatalogItem.itemIds.length} tamaño(s) / modelos · Toca para elegir
                 </div>
               </>
             ) : (
               <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600, textAlign: 'center' }}>
-                Pasa o toca un icono para agregar
+                Toca un icono para elegir tamaño
               </div>
             )}
           </div>
 
-          {/* Grid compacto de iconos */}
+          {/* Grid compacto de iconos agrupados (al tocar abre popup de tamaños) */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(48px, 1fr))' : 'repeat(3, 1fr)',
-            gap: '0.42rem',
+            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(52px, 1fr))' : 'repeat(3, 1fr)',
+            gap: '0.45rem',
             overflowY: 'auto',
             paddingRight: '2px',
             flex: 1
           }}>
-            {filteredCatalog.map((c) => {
-              const tip = `${c.name} (${fmtDimTriple(c.L, c.W, c.H)})${c.canStand ? ' · Soporta vertical' : ''}`;
+            {filteredGroups.map((g) => {
+              const tip = `${g.label} (${g.itemIds.length} opciones)`;
               return (
                 <button
-                  key={c.id}
+                  key={g.id}
                   type="button"
                   title={tip}
                   aria-label={tip}
-                  onMouseEnter={() => setHoveredCatalogItem(c)}
-                  onFocus={() => setHoveredCatalogItem(c)}
+                  onMouseEnter={() => setHoveredCatalogItem(g)}
+                  onFocus={() => setHoveredCatalogItem(g)}
                   onClick={() => {
-                    setHoveredCatalogItem(c);
-                    handleAddItem(c);
+                    setHoveredCatalogItem(g);
+                    setActiveGroupPopup(g);
                   }}
                   style={{
                     position: 'relative',
-                    height: '52px',
+                    height: '54px',
                     borderRadius: '10px',
-                    border: `1.5px solid ${hoveredCatalogItem?.id === c.id ? '#2563eb' : (isLightMode ? '#e2e8f0' : '#334155')}`,
+                    border: `1.5px solid ${hoveredCatalogItem?.id === g.id ? '#2563eb' : (isLightMode ? '#e2e8f0' : '#334155')}`,
                     background: isLightMode ? '#f8fafc' : '#1e293b',
                     display: 'flex',
                     alignItems: 'center',
@@ -2199,35 +2225,36 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                   }}
                 >
                   <span style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '9px',
-                    background: c.color,
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    background: g.color,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '1.25rem',
+                    fontSize: '1.3rem',
                     boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.18)'
                   }}>
-                    {c.icon}
+                    {g.icon}
                   </span>
                   <span style={{
                     position: 'absolute',
                     right: '3px',
                     bottom: '3px',
-                    width: '15px',
-                    height: '15px',
+                    minWidth: '16px',
+                    height: '16px',
+                    padding: '0 3px',
                     borderRadius: '999px',
-                    background: '#2563eb',
+                    background: '#022054',
                     color: '#ffffff',
-                    fontSize: '10px',
+                    fontSize: '9.5px',
                     fontWeight: 900,
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     lineHeight: 1
                   }}>
-                    +
+                    {g.itemIds.length}
                   </span>
                 </button>
               );
@@ -2235,6 +2262,162 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           </div>
         </aside>
       </div>
+
+      {/* POPUP DE TAMAÑOS / MODELOS AL SELECCIONAR UN GRUPO DEL TOOLBAR */}
+      {activeGroupPopup && (
+        <div
+          onClick={() => setActiveGroupPopup(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 16, 40, 0.58)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 9800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              background: isLightMode ? '#ffffff' : '#111827',
+              color: isLightMode ? '#0f172a' : '#f8fafc',
+              borderRadius: '16px',
+              border: `1px solid ${isLightMode ? '#e2e8f0' : '#334155'}`,
+              padding: '1rem 1.1rem',
+              boxShadow: '0 22px 54px rgba(0,0,0,0.35)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <span style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: activeGroupPopup.color,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '1.25rem'
+                }}>
+                  {activeGroupPopup.icon}
+                </span>
+                <div>
+                  <div style={{ fontSize: '0.96rem', fontWeight: 900 }}>{activeGroupPopup.label}</div>
+                  <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Toca uno o varios tamaños para agregarlos al contenedor</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveGroupPopup(null)}
+                style={{
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: isLightMode ? '#f1f5f9' : '#1e293b',
+                  color: isLightMode ? '#334155' : '#e2e8f0',
+                  fontWeight: 900,
+                  cursor: 'pointer'
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {popupGroupItems.map((c) => {
+                const countInCont = items.filter((it) => it.id === c.id).length;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleAddItem(c)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.6rem',
+                      padding: '0.62rem 0.75rem',
+                      borderRadius: '11px',
+                      border: `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                      background: isLightMode ? '#f8fafc' : '#1e293b',
+                      color: isLightMode ? '#0f172a' : '#f8fafc',
+                      textAlign: 'left',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                      <span style={{
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '9px',
+                        background: c.color,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '1.15rem',
+                        flexShrink: 0
+                      }}>
+                        {c.icon}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 800 }}>
+                          {c.name}
+                          {countInCont > 0 && (
+                            <span style={{ marginLeft: '6px', fontSize: '0.7rem', background: '#dcfce7', color: '#15803d', padding: '1px 6px', borderRadius: '999px', fontWeight: 800 }}>
+                              ×{countInCont}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
+                          {fmtDimTriple(c.L, c.W, c.H)} {c.canStand ? '· ↕ Vertical / Horizontal' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <span style={{
+                      padding: '0.35rem 0.65rem',
+                      borderRadius: '8px',
+                      background: '#2563eb',
+                      color: '#ffffff',
+                      fontSize: '0.76rem',
+                      fontWeight: 800,
+                      flexShrink: 0
+                    }}>
+                      + Agregar
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveGroupPopup(null)}
+              style={{
+                marginTop: '0.85rem',
+                width: '100%',
+                padding: '0.6rem',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#022054',
+                color: '#ffffff',
+                fontWeight: 800,
+                fontSize: '0.86rem',
+                cursor: 'pointer'
+              }}
+            >
+              Listo
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
