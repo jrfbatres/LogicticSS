@@ -330,6 +330,7 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
   const [items, setItems] = useState([]);
   const [overflowItems, setOverflowItems] = useState([]);
   const [selectedUid, setSelectedUid] = useState(null);
+  const [hoveredCatalogItem, setHoveredCatalogItem] = useState(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
 
@@ -1751,137 +1752,20 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
         </div>
       </header>
 
-      {/* CUERPO PRINCIPAL */}
+      {/* CUERPO PRINCIPAL: CANVAS A LA IZQUIERDA + TOOLBAR DE ICONOS A LA DERECHA (ARRIBA/ABAJO EN CELULAR) */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: isMobile ? '1fr' : '340px minmax(0, 1fr)',
-        gap: '1rem',
-        padding: isMobile ? '0.75rem' : '1rem 1.25rem',
+        gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 228px',
+        gap: isMobile ? '0.65rem' : '0.9rem',
+        padding: isMobile ? '0.55rem' : '0.85rem 1.1rem',
         flex: 1,
-        maxWidth: '1540px',
+        maxWidth: '1440px',
         width: '100%',
         margin: '0 auto',
         boxSizing: 'border-box'
       }}>
-        {/* PANEL IZQUIERDO: CATÁLOGO DE ARTÍCULOS */}
-        <aside style={{
-          background: isLightMode ? '#ffffff' : '#111827',
-          border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
-          borderRadius: '14px',
-          padding: '0.85rem',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.7rem',
-          maxHeight: isMobile ? 'none' : 'calc(100vh - 96px)',
-          overflow: 'hidden'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <Box size={17} color="#2563eb" /> Catálogo de Objetos
-            </h2>
-            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>
-              Toca para agregar
-            </span>
-          </div>
-
-          {/* Categorías */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.32rem' }}>
-            {CATALOG_CATEGORIES.map((cat) => {
-              const active = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.id)}
-                  style={{
-                    padding: '0.32rem 0.55rem',
-                    borderRadius: '999px',
-                    border: active ? '1px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
-                    background: active ? '#2563eb' : (isLightMode ? '#f8fafc' : '#1e293b'),
-                    color: active ? '#ffffff' : (isLightMode ? '#334155' : '#e2e8f0'),
-                    fontSize: '0.73rem',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {cat.icon} {cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Lista de artículos */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr',
-            gap: '0.45rem',
-            overflowY: 'auto',
-            paddingRight: '2px',
-            flex: 1
-          }}>
-            {filteredCatalog.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => handleAddItem(c)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.5rem',
-                  padding: '0.52rem 0.65rem',
-                  borderRadius: '10px',
-                  border: `1px solid ${isLightMode ? '#e2e8f0' : '#334155'}`,
-                  background: isLightMode ? '#f8fafc' : '#1e293b',
-                  color: isLightMode ? '#0f172a' : '#f8fafc',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  transition: 'all 0.12s ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
-                  <span style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '8px',
-                    background: c.color,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '1.05rem',
-                    flexShrink: 0
-                  }}>
-                    {c.icon}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {c.name}
-                    </div>
-                    <div style={{ fontSize: '0.69rem', color: '#64748b', fontWeight: 600 }}>
-                      {fmtDimTriple(c.L, c.W, c.H)} {c.canStand ? '· ↕ Vertical' : ''}
-                    </div>
-                  </div>
-                </div>
-                <span style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '6px',
-                  background: '#2563eb',
-                  color: '#ffffff',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  <Plus size={14} />
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        {/* PANEL DERECHO: CONTENEDOR INTERACTIVO + CONTROLES + MÉTRICAS */}
-        <main style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', minWidth: 0 }}>
+        {/* PANEL IZQUIERDO (PRINCIPAL): CONTENEDOR INTERACTIVO + CONTROLES + MÉTRICAS */}
+        <main style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: 0 }}>
           {/* SELECTOR DE TAMAÑO DE CONTENEDOR (10' / 20' / 40') + MÉTRICAS */}
           <div style={{
             background: isLightMode ? '#ffffff' : '#111827',
@@ -2195,6 +2079,161 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             )}
           </div>
         </main>
+
+        {/* TOOLBAR DE OBJETOS (ICONOS CON TOOLTIP — DERECHA EN PC / BARRA COMPACTA ABAJO EN CELULAR) */}
+        <aside style={{
+          background: isLightMode ? '#ffffff' : '#111827',
+          border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
+          borderRadius: '14px',
+          padding: '0.7rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.55rem',
+          maxHeight: isMobile ? 'none' : 'calc(100vh - 92px)',
+          overflow: 'hidden'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <h2 style={{ margin: 0, fontSize: '0.84rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Box size={15} color="#2563eb" /> Objetos
+            </h2>
+            <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
+              Toca para +
+            </span>
+          </div>
+
+          {/* Categorías en iconos con tooltip */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem', justifyContent: isMobile ? 'flex-start' : 'space-between' }}>
+            {CATALOG_CATEGORIES.map((cat) => {
+              const active = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  title={cat.label}
+                  aria-label={cat.label}
+                  onClick={() => setActiveCategory(cat.id)}
+                  style={{
+                    width: '28px',
+                    height: '28px',
+                    borderRadius: '8px',
+                    border: active ? '1.5px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                    background: active ? '#2563eb' : (isLightMode ? '#f8fafc' : '#1e293b'),
+                    color: active ? '#ffffff' : (isLightMode ? '#334155' : '#e2e8f0'),
+                    fontSize: '0.86rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    padding: 0
+                  }}
+                >
+                  {cat.icon}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Tooltip visible en vivo (ideal tanto en PC como en celular) */}
+          <div style={{
+            minHeight: '34px',
+            padding: '0.32rem 0.48rem',
+            borderRadius: '8px',
+            background: isLightMode ? '#eff6ff' : '#1e293b',
+            border: `1px solid ${isLightMode ? '#bfdbfe' : '#334155'}`,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            lineHeight: 1.2
+          }}>
+            {hoveredCatalogItem ? (
+              <>
+                <div style={{ fontSize: '0.73rem', fontWeight: 800, color: isLightMode ? '#1e3a8a' : '#93c5fd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {hoveredCatalogItem.name}
+                </div>
+                <div style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 600 }}>
+                  {fmtDimTriple(hoveredCatalogItem.L, hoveredCatalogItem.W, hoveredCatalogItem.H)}
+                </div>
+              </>
+            ) : (
+              <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600, textAlign: 'center' }}>
+                Pasa o toca un icono para agregar
+              </div>
+            )}
+          </div>
+
+          {/* Grid compacto de iconos */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(48px, 1fr))' : 'repeat(3, 1fr)',
+            gap: '0.42rem',
+            overflowY: 'auto',
+            paddingRight: '2px',
+            flex: 1
+          }}>
+            {filteredCatalog.map((c) => {
+              const tip = `${c.name} (${fmtDimTriple(c.L, c.W, c.H)})${c.canStand ? ' · Soporta vertical' : ''}`;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={tip}
+                  aria-label={tip}
+                  onMouseEnter={() => setHoveredCatalogItem(c)}
+                  onFocus={() => setHoveredCatalogItem(c)}
+                  onClick={() => {
+                    setHoveredCatalogItem(c);
+                    handleAddItem(c);
+                  }}
+                  style={{
+                    position: 'relative',
+                    height: '52px',
+                    borderRadius: '10px',
+                    border: `1.5px solid ${hoveredCatalogItem?.id === c.id ? '#2563eb' : (isLightMode ? '#e2e8f0' : '#334155')}`,
+                    background: isLightMode ? '#f8fafc' : '#1e293b',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    padding: 0,
+                    transition: 'transform 0.1s ease, border-color 0.12s ease'
+                  }}
+                >
+                  <span style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '9px',
+                    background: c.color,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: '1.25rem',
+                    boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.18)'
+                  }}>
+                    {c.icon}
+                  </span>
+                  <span style={{
+                    position: 'absolute',
+                    right: '3px',
+                    bottom: '3px',
+                    width: '15px',
+                    height: '15px',
+                    borderRadius: '999px',
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    fontSize: '10px',
+                    fontWeight: 900,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    lineHeight: 1
+                  }}>
+                    +
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
       </div>
     </div>
   );
