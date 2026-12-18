@@ -1945,8 +1945,33 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
             flexDirection: 'column',
             gap: '0.75rem'
           }}>
+            {/* Encabezado claro del tamaño de contenedor que se está cotizando */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: isLightMode ? '#022054' : '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.35px' }}>
+                📦 Tamaño de Contenedor
+              </div>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.24rem 0.7rem',
+                borderRadius: '999px',
+                background: 'linear-gradient(135deg, #022054 0%, #1d4ed8 100%)',
+                color: '#ffffff',
+                fontSize: '0.78rem',
+                fontWeight: 800,
+                boxShadow: '0 2px 8px rgba(2, 32, 84, 0.25)'
+              }}>
+                <span>Cotizando: <strong>{container.label}</strong></span>
+                <span style={{ opacity: 0.6 }}>·</span>
+                <span>{items.length} artículo(s)</span>
+              </div>
+            </div>
+
+            {/* Orden: 40 Pies -> 20 Pies -> 10 Pies */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.55rem' }}>
-              {Object.values(CONTAINERS).map((c) => {
+              {['40', '20', '10'].map((id) => {
+                const c = CONTAINERS[id];
                 const active = containerSize === c.id;
                 return (
                   <button
@@ -1954,17 +1979,43 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                     type="button"
                     onClick={() => handleContainerChange(c.id)}
                     style={{
-                      padding: '0.6rem 0.7rem',
-                      borderRadius: '10px',
-                      border: active ? '2px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
-                      background: active ? (isLightMode ? '#eff6ff' : '#1e3a8a') : (isLightMode ? '#f8fafc' : '#1e293b'),
-                      color: active ? (isLightMode ? '#1e3a8a' : '#ffffff') : (isLightMode ? '#334155' : '#cbd5e1'),
+                      position: 'relative',
+                      padding: isMobile ? '0.55rem 0.5rem' : '0.68rem 0.85rem',
+                      borderRadius: '11px',
+                      border: active ? '2px solid #022054' : `1.5px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                      background: active
+                        ? 'linear-gradient(135deg, #022054 0%, #1d4ed8 100%)'
+                        : (isLightMode ? '#f8fafc' : '#1e293b'),
+                      color: active ? '#ffffff' : (isLightMode ? '#1e293b' : '#cbd5e1'),
+                      boxShadow: active ? '0 8px 20px rgba(2, 32, 84, 0.28)' : 'none',
+                      transform: active ? 'translateY(-1px)' : 'none',
+                      transition: 'all 0.15s ease',
                       cursor: 'pointer',
                       textAlign: 'left'
                     }}
                   >
-                    <div style={{ fontSize: isMobile ? '0.88rem' : '1rem', fontWeight: 900 }}>📦 {c.label}</div>
-                    <div style={{ fontSize: '0.69rem', opacity: 0.85, marginTop: '2px' }}>{fmtContSubtitle(c)}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
+                      <div style={{ fontSize: isMobile ? '0.92rem' : '1.08rem', fontWeight: 900, letterSpacing: '-0.2px' }}>
+                        {c.label}
+                      </div>
+                      {active && (
+                        <span style={{
+                          fontSize: '0.64rem',
+                          fontWeight: 900,
+                          background: '#22c55e',
+                          color: '#ffffff',
+                          padding: '2px 6px',
+                          borderRadius: '999px',
+                          letterSpacing: '0.3px',
+                          flexShrink: 0
+                        }}>
+                          ✓ ACTIVO
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: active ? '#dbeafe' : '#64748b', fontWeight: 600, marginTop: '3px' }}>
+                      {fmtContSubtitle(c)}
+                    </div>
                   </button>
                 );
               })}
