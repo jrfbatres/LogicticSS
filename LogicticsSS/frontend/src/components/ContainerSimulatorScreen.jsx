@@ -1949,106 +1949,70 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
       }}>
         {/* PANEL IZQUIERDO (PRINCIPAL): CONTENEDOR INTERACTIVO + CONTROLES + MÉTRICAS */}
         <main style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: 0 }}>
-          {/* SELECTOR DE TAMAÑO DE CONTENEDOR (10' / 20' / 40') + MÉTRICAS */}
+          {/* SELECTOR ULTRA-DELGADO DE TAMAÑO DE CONTENEDOR (40' -> 20' -> 10') + BARRA COMPACTA */}
           <div style={{
             background: isLightMode ? '#ffffff' : '#111827',
             border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
-            borderRadius: '14px',
-            padding: '0.85rem 1rem',
+            borderRadius: '11px',
+            padding: '0.45rem 0.65rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.75rem'
+            gap: '0.38rem'
           }}>
-            {/* Encabezado claro del tamaño de contenedor que se está cotizando */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.45rem' }}>
-              <div style={{ fontSize: '0.82rem', fontWeight: 900, color: isLightMode ? '#022054' : '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.35px' }}>
-                📦 Tamaño de Contenedor
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem', flexWrap: 'wrap' }}>
+              {/* 3 botones delgados en una sola fila: 40' -> 20' -> 10' */}
+              <div style={{ display: 'inline-flex', gap: '0.32rem', flex: isMobile ? 1 : 'none' }}>
+                {['40', '20', '10'].map((id) => {
+                  const c = CONTAINERS[id];
+                  const active = containerSize === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleContainerChange(c.id)}
+                      title={fmtContSubtitle(c)}
+                      style={{
+                        flex: isMobile ? 1 : 'none',
+                        padding: '0.32rem 0.68rem',
+                        borderRadius: '8px',
+                        border: active ? '1.5px solid #022054' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                        background: active
+                          ? 'linear-gradient(135deg, #022054 0%, #1d4ed8 100%)'
+                          : (isLightMode ? '#f8fafc' : '#1e293b'),
+                        color: active ? '#ffffff' : (isLightMode ? '#1e293b' : '#cbd5e1'),
+                        fontSize: '0.78rem',
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.28rem',
+                        whiteSpace: 'nowrap',
+                        boxShadow: active ? '0 3px 10px rgba(2, 32, 84, 0.24)' : 'none'
+                      }}
+                    >
+                      <span>{c.id}' ({c.Lm}m)</span>
+                      {active && <span style={{ color: '#4ade80', fontSize: '0.72rem' }}>✓</span>}
+                    </button>
+                  );
+                })}
               </div>
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.24rem 0.7rem',
-                borderRadius: '999px',
-                background: 'linear-gradient(135deg, #022054 0%, #1d4ed8 100%)',
-                color: '#ffffff',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                boxShadow: '0 2px 8px rgba(2, 32, 84, 0.25)'
-              }}>
-                <span>Cotizando: <strong>{container.label}</strong></span>
-                <span style={{ opacity: 0.6 }}>·</span>
-                <span>{items.length} artículo(s)</span>
+
+              {/* Resumen compacto en una sola línea */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.74rem', fontWeight: 700, color: isLightMode ? '#334155' : '#cbd5e1', flexWrap: 'wrap' }}>
+                <span>
+                  <strong style={{ color: barColor }}>{stats.pctVol}%</strong> ({unit === 'm' ? `${stats.usedVolM3}/${(container.Lm * container.Wm * container.Hm).toFixed(1)} m³` : `${stats.usedVolFt3} ft³`})
+                </span>
+                <span style={{ opacity: 0.45 }}>·</span>
+                <span>Largo: <strong>{fmtLen(stats.maxUsedLength)}</strong>/{fmtLen(container.L)}</span>
+                <span style={{ opacity: 0.45 }}>·</span>
+                <span><strong>{items.length}</strong> art.</span>
               </div>
             </div>
 
-            {/* Orden: 40 Pies -> 20 Pies -> 10 Pies */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.55rem' }}>
-              {['40', '20', '10'].map((id) => {
-                const c = CONTAINERS[id];
-                const active = containerSize === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => handleContainerChange(c.id)}
-                    style={{
-                      position: 'relative',
-                      padding: isMobile ? '0.55rem 0.5rem' : '0.68rem 0.85rem',
-                      borderRadius: '11px',
-                      border: active ? '2px solid #022054' : `1.5px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
-                      background: active
-                        ? 'linear-gradient(135deg, #022054 0%, #1d4ed8 100%)'
-                        : (isLightMode ? '#f8fafc' : '#1e293b'),
-                      color: active ? '#ffffff' : (isLightMode ? '#1e293b' : '#cbd5e1'),
-                      boxShadow: active ? '0 8px 20px rgba(2, 32, 84, 0.28)' : 'none',
-                      transform: active ? 'translateY(-1px)' : 'none',
-                      transition: 'all 0.15s ease',
-                      cursor: 'pointer',
-                      textAlign: 'left'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
-                      <div style={{ fontSize: isMobile ? '0.92rem' : '1.08rem', fontWeight: 900, letterSpacing: '-0.2px' }}>
-                        {c.label}
-                      </div>
-                      {active && (
-                        <span style={{
-                          fontSize: '0.64rem',
-                          fontWeight: 900,
-                          background: '#22c55e',
-                          color: '#ffffff',
-                          padding: '2px 6px',
-                          borderRadius: '999px',
-                          letterSpacing: '0.3px',
-                          flexShrink: 0
-                        }}>
-                          ✓ ACTIVO
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: '0.7rem', color: active ? '#dbeafe' : '#64748b', fontWeight: 600, marginTop: '3px' }}>
-                      {fmtContSubtitle(c)}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Barra de ocupación */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.3rem', fontSize: '0.8rem' }}>
-                <span style={{ fontWeight: 800 }}>
-                  Espacio ocupado: <span style={{ color: barColor, fontSize: '0.95rem' }}>{stats.pctVol}%</span>
-                  {' '}· Volumen: <strong>{unit === 'm' ? `${stats.usedVolM3} m³` : `${stats.usedVolFt3} ft³`}</strong> · Libre: <strong>{unit === 'm' ? `${stats.freeVolM3} m³` : `${stats.freeVolFt3} ft³`}</strong>
-                </span>
-                <span style={{ color: '#64748b', fontWeight: 700 }}>
-                  Largo usado: {fmtLen(stats.maxUsedLength)} / {fmtLen(container.L)} · {items.length} artículo(s)
-                </span>
-              </div>
-              <div style={{ width: '100%', height: '11px', background: isLightMode ? '#e2e8f0' : '#1e293b', borderRadius: '999px', overflow: 'hidden' }}>
-                <div style={{ width: `${stats.pctVol}%`, height: '100%', background: barColor, borderRadius: '999px', transition: 'width 0.25s ease' }} />
-              </div>
+            {/* Barra delgada de ocupación */}
+            <div style={{ width: '100%', height: '6px', background: isLightMode ? '#e2e8f0' : '#1e293b', borderRadius: '999px', overflow: 'hidden' }}>
+              <div style={{ width: `${stats.pctVol}%`, height: '100%', background: barColor, borderRadius: '999px', transition: 'width 0.25s ease' }} />
             </div>
 
             {/* Aviso de desborde si algún objeto no cupo */}
