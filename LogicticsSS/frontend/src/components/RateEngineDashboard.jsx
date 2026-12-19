@@ -1537,6 +1537,9 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   const [possibleStates, setPossibleStates] = useState([]);
   const [closestPorts, setClosestPorts] = useState([]);
   const [loadingPorts, setLoadingPorts] = useState(false);
+  const zipSeqRef = useRef(0);
+  const portsSeqRef = useRef(0);
+  const rawYardsRef = useRef([]);
   const [landRoute, setLandRoute] = useState(null);
   const [loadingLandRoute, setLoadingLandRoute] = useState(false);
   const [originCoords, setOriginCoords] = useState(null);
@@ -1550,13 +1553,17 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   // Regla de Negocio: Si se agrega un vehículo a contenedores, se calcula automáticamente 40 pies
   const hasVehicle = vehicles.length > 0 && vehicles.some(v => v.tipoBase === 'Vehículo' || v.tipoBase === 'Camión');
 
-  // Filtrar yardas: muestra siempre la más cercana y todas las demás cuya distancia no supere en más de 30% a la más cercana.
-  const filtrarYardasViables = (lista) => {
-    // Filtrar primero por yardas que realmente tengan tarifas habilitadas para el modo activo
-    // (evita que proveedores "solo vehículos" como MAVERICK bloqueen cotizaciones de contenedores, o sin tarifas cargadas aún)
+  // Filtrar yardas: muestra siempre la más cercana y todas las demás dentro de +30% o +50 millas (misma área metropolitana, ej. Gardena y Pomona en CA).
+  const filtrarYardasViables = (lista, destOverride = null) => {
+    const activeVehDest = destOverride || selectedDestCountry?.codigo || null;
+    // Filtrar primero por yardas que realmente tengan tarifas habilitadas para el modo y destino activo
     const elegibles = (lista || []).filter((y) => {
       if (isVehicleMode) {
         const porPais = y.tarifas_vehiculos_por_pais || {};
+        if (activeVehDest && porPais[activeVehDest]) {
+          return Object.values(porPais[activeVehDest] || {}).some((t) => t && t.habilitado !== false && t.precio_usd !== null && t.precio_usd !== undefined);
+        }
+        if (activeVehDest) return false;
         return Object.values(porPais).some((map) =>
           Object.values(map || {}).some((t) => t && t.habilitado !== false && t.precio_usd !== null && t.precio_usd !== undefined)
         );
@@ -1576,11 +1583,38 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     if (sorted.length === 0) return [];
     const dMin = sorted[0].distance_miles;
     if (dMin === null || dMin === undefined) return [sorted[0]];
-    const maxDist = dMin * 1.30;
+    const maxDist = Math.max(dMin * 1.30, dMin + 50);
     return sorted.filter((y, idx) =>
       idx === 0 || (y.distance_miles !== null && y.distance_miles !== undefined && y.distance_miles <= maxDist)
     );
   };
+
+  // Si el cliente cambia de destino (ej. SV <-> GT) después de haber ingresado un ZIP, re-filtrar yardas viables al instante
+  useEffect(() => {
+    if (!isVehicleMode || !rawYardsRef.current || rawYardsRef.current.length === 0) return;
+    const destCod = selectedDestCountry?.codigo || null;
+    if (!destCod) return;
+    const viables = filtrarYardasViables(rawYardsRef.current, destCod);
+    const updated = viables.map((y, idx) => {
+      const estMiles = y.distance_miles ? Number((Number(y.distance_miles) * 1.18).toFixed(1)) : y.distance_miles;
+      const totalMin = estMiles ? Math.max(10, Math.round((estMiles / 55) * 60)) : null;
+      const h = totalMin ? Math.floor(totalMin / 60) : 0;
+      const m = totalMin ? totalMin % 60 : 0;
+      return {
+        ...y,
+        isYard: true,
+        unlocode: `YRD_${y.id}`,
+        name: `${y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
+        distance_miles: estMiles,
+        duration_minutes: totalMin,
+        duration_formatted: totalMin ? (h > 0 ? `${h} h ${m} min` : `${m} min`) : '—',
+        geometry: null,
+        selected: idx === 0
+      };
+    });
+    setClosestPorts(updated);
+    if (onClosestPortsFound) onClosestPortsFound(updated);
+  }, [isVehicleMode, selectedDestCountry?.codigo]);
 
   // Experticia ($20 estándar o $25 según tamaño/marca grande o de lujo)
   const calcularExperticiaVehiculo = (v, cfg) => {
@@ -3470,6 +3504,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
 
   // === EVENTOS DE UBICACIÓN (YARDAS DE PROVEEDORES EN CONTENEDORES Y VEHÍCULOS) ===
   const fetchClosestPorts = async (lat, lon) => {
+    const seq = ++portsSeqRef.current;
     setClosestPorts([]);
     setLandRoute(null);
     setYardQuoteResults(null);
@@ -3478,14 +3513,22 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     // Consultamos las yardas habilitadas de proveedores habilitados (misma política en Contenedores y Vehículos)
     if (true) {
       setLoadingPorts(true);
+      const ctrlList = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const listTimer = ctrlList ? setTimeout(() => ctrlList.abort(), 8000) : null;
       try {
-        const res = await fetch(`${API_BASE_URL}/api/v1/proveedores-yardas/cercanas?lat=${lat}&lng=${lon}`);
+        const res = await fetch(
+          `${API_BASE_URL}/api/v1/proveedores-yardas/cercanas?lat=${lat}&lng=${lon}`,
+          ctrlList ? { signal: ctrlList.signal } : undefined
+        );
+        if (seq !== portsSeqRef.current) return;
         if (res.ok) {
           const json = await res.json();
+          if (seq !== portsSeqRef.current) return;
           if (json.cargos) {
             setCargosConfig(prev => ({ ...prev, ...json.cargos }));
           }
           const yardas = json.success && Array.isArray(json.data) ? json.data : [];
+          rawYardsRef.current = yardas;
 
           // 1) Pre-filtrar PRIMERO con la distancia instantánea (evita consultar OSRM para las 7 yardas y acelera >5x)
           const viablesIniciales = filtrarYardasViables(yardas);
@@ -3544,6 +3587,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
             }
             return y;
           })).then((enriched) => {
+            if (seq !== portsSeqRef.current) return;
             const reordered = [...enriched]
               .sort((a, b) => (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999))
               .map((y, idx) => ({ ...y, selected: idx === 0 }));
@@ -3554,7 +3598,8 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
       } catch (e) {
         console.error('Error fetching enabled yards:', e);
       } finally {
-        setLoadingPorts(false);
+        if (listTimer) clearTimeout(listTimer);
+        if (seq === portsSeqRef.current) setLoadingPorts(false);
       }
       return;
     }
@@ -3716,37 +3761,87 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
   const resolveZipCode = async (rawValue, fallbackStateInfo = null) => {
     const value = String(rawValue || '').toUpperCase();
     setZipCode(value);
+    const trimmed = value.trim();
 
-    if (/^\d{5}$/.test(value.trim())) {
+    if (/^\d{5}$/.test(trimmed)) {
+      const seq = ++zipSeqRef.current;
       setLoadingZip(true);
       setResolvedLocation(null);
       setPossibleStates([]);
       try {
-        const response = await fetch(`https://api.zippopotam.us/us/${value.trim()}`);
-        if (response.ok) {
-          const data = await response.json();
-          const place = data.places[0];
-          const cityName = place['place name'];
-          const stateAbbr = place['state abbreviation'];
-          const lat = parseFloat(place['latitude']);
-          const lon = parseFloat(place['longitude']);
+        let resolved = null;
+        // Intento 1: Zippopotam (timeout corto de 4s para evitar quedarse pegado)
+        const ctrlZip = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const zipTimer = ctrlZip ? setTimeout(() => ctrlZip.abort(), 4000) : null;
+        try {
+          const response = await fetch(`https://api.zippopotam.us/us/${trimmed}`, ctrlZip ? { signal: ctrlZip.signal } : undefined);
+          if (response.ok) {
+            const data = await response.json();
+            const place = data?.places?.[0];
+            if (place) {
+              resolved = {
+                cityName: place['place name'],
+                stateAbbr: place['state abbreviation'],
+                lat: parseFloat(place['latitude']),
+                lon: parseFloat(place['longitude'])
+              };
+            }
+          }
+        } catch (err) {
+          console.warn('Zippopotam timeout/error, usando respaldo:', err?.message || err);
+        } finally {
+          if (zipTimer) clearTimeout(zipTimer);
+        }
 
-          setCity(cityName);
-          setState(stateAbbr);
+        // Intento 2 (respaldo): Nominatim postalcode (timeout 4s)
+        if (!resolved && seq === zipSeqRef.current) {
+          const ctrlNom = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const nomTimer = ctrlNom ? setTimeout(() => ctrlNom.abort(), 4000) : null;
+          try {
+            const nomRes = await fetch(
+              `https://nominatim.openstreetmap.org/search?postalcode=${trimmed}&country=US&format=json&addressdetails=1&limit=1`,
+              ctrlNom ? { signal: ctrlNom.signal } : undefined
+            );
+            if (nomRes.ok) {
+              const nomData = await nomRes.json();
+              const item = Array.isArray(nomData) ? nomData[0] : null;
+              if (item && item.lat && item.lon) {
+                const stName = item.address?.state || '';
+                const stMatch = US_STATES_MAIN_ZIP.find((s) => s.name.toLowerCase() === stName.toLowerCase());
+                resolved = {
+                  cityName: item.address?.city || item.address?.town || item.address?.village || item.address?.county || trimmed,
+                  stateAbbr: stMatch ? stMatch.abbr : (item.address?.['ISO3166-2-lvl4']?.replace('US-', '') || stName),
+                  lat: parseFloat(item.lat),
+                  lon: parseFloat(item.lon)
+                };
+              }
+            }
+          } catch (err) {
+            console.warn('Nominatim postalcode fallback error:', err?.message || err);
+          } finally {
+            if (nomTimer) clearTimeout(nomTimer);
+          }
+        }
+
+        if (seq !== zipSeqRef.current) return;
+
+        if (resolved && !isNaN(resolved.lat) && !isNaN(resolved.lon)) {
+          setCity(resolved.cityName);
+          setState(resolved.stateAbbr);
           setIsZipResolved(true);
-          setResolvedLocation(`${cityName}, ${stateAbbr}`);
+          setResolvedLocation(`${resolved.cityName}, ${resolved.stateAbbr}`);
 
-          fetchClosestPorts(lat, lon);
+          fetchClosestPorts(resolved.lat, resolved.lon);
 
           if (onLocationFound) {
-            onLocationFound({ city: cityName, state: stateAbbr, lat, lon });
+            onLocationFound({ city: resolved.cityName, state: resolved.stateAbbr, lat: resolved.lat, lon: resolved.lon });
           }
           return;
         }
       } catch (error) {
         console.error('Error al buscar el ZIP:', error);
       } finally {
-        setLoadingZip(false);
+        if (seq === zipSeqRef.current) setLoadingZip(false);
       }
 
       if (fallbackStateInfo) {
