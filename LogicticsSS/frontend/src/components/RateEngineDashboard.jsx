@@ -1876,6 +1876,24 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
         });
       }
 
+      // Recargos opcionales configurables por yarda (Camper, Llantas Altas, Estructura de Hierro)
+      const extrasOpcionales = [
+        { flag: Boolean(v.conCamper), key: 'extra_camper', label: 'Recargo por Camper' },
+        { flag: Boolean(v.conLlantasAltas), key: 'extra_llantas_altas', label: 'Recargo por Llantas Altas' },
+        { flag: Boolean(v.conEstructuraHierro), key: 'extra_estructura_hierro', label: 'Recargo por Estructura de Hierro' }
+      ];
+      for (const ext of extrasOpcionales) {
+        if (ext.flag && tarifasPais[ext.key] && tarifasPais[ext.key].habilitado !== false && tarifasPais[ext.key].precio_usd !== null && tarifasPais[ext.key].precio_usd !== undefined) {
+          const montoExtra = Number(tarifasPais[ext.key].precio_usd);
+          if (montoExtra > 0) {
+            transporteRubros.push({
+              concepto: `${ext.label}${vehTag}`,
+              monto: montoExtra
+            });
+          }
+        }
+      }
+
       // Para Guatemala NO se calculan costos en aduana ni trámites de placas (solo traslado hasta aduana)
       if (!esGuatemala) {
         aduanaRubros.push(
@@ -2255,7 +2273,7 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
     const newId = `veh_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     setVehicles(prev => {
       const collapsedPrev = prev.map(v => ({ ...v, isExpanded: false }));
-      return [...collapsedPrev, { id: newId, tipoBase: 'Vehículo', marca: '', modelo: '', anio: '', largo: '', alto: '', defensa: false, notFound: false, isExpanded: false }];
+      return [...collapsedPrev, { id: newId, tipoBase: 'Vehículo', marca: '', modelo: '', anio: '', largo: '', alto: '', defensa: false, conCamper: false, conLlantasAltas: false, conEstructuraHierro: false, notFound: false, isExpanded: false }];
     });
     setBackupVehicle(null);
     setEditingVehicleId(newId);
@@ -6876,6 +6894,20 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
                           <input type="checkbox" checked={v.defensa} onChange={(e) => handleVehicleChange(v.id, 'defensa', e.target.checked)} style={{ cursor: 'pointer', width: '20px', height: '20px' }} />
                           ¿El vehículo tiene una defensa extra o 'tumbaburros'?
                         </label>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem', marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px dashed var(--border-color)' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.95rem', color: 'var(--text-primary)', cursor: 'pointer', userSelect: 'none' }}>
+                            <input type="checkbox" checked={Boolean(v.conCamper)} onChange={(e) => handleVehicleChange(v.id, 'conCamper', e.target.checked)} style={{ cursor: 'pointer', width: '18px', height: '18px' }} />
+                            Camper
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.95rem', color: 'var(--text-primary)', cursor: 'pointer', userSelect: 'none' }}>
+                            <input type="checkbox" checked={Boolean(v.conLlantasAltas)} onChange={(e) => handleVehicleChange(v.id, 'conLlantasAltas', e.target.checked)} style={{ cursor: 'pointer', width: '18px', height: '18px' }} />
+                            Llantas altas
+                          </label>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.95rem', color: 'var(--text-primary)', cursor: 'pointer', userSelect: 'none' }}>
+                            <input type="checkbox" checked={Boolean(v.conEstructuraHierro)} onChange={(e) => handleVehicleChange(v.id, 'conEstructuraHierro', e.target.checked)} style={{ cursor: 'pointer', width: '18px', height: '18px' }} />
+                            Estructura de hierro
+                          </label>
+                        </div>
                       </div>
                     </>
                   )}

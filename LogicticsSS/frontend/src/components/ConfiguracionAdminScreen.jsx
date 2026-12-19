@@ -78,7 +78,10 @@ const VEHICULO_RANGOS_PIES = {
   cuatrimoto_7: "Hasta 7'0\" largo (ATV / Cuatrimoto)",
   cuatrimoto_7_10: "7'1\" a 10'0\" largo (ATV / Cuatrimoto)",
   cuatrimoto_10_up: "Más de 10'0\" largo (tarifa de auto)",
-  carga_repuestos: "Mercadería / carga dentro del vehículo"
+  carga_repuestos: "Mercadería / carga dentro del vehículo",
+  extra_camper: "Recargo opcional: Camper instalado",
+  extra_llantas_altas: "Recargo opcional: Llantas altas / lift",
+  extra_estructura_hierro: "Recargo opcional: Estructura de hierro / rack"
 };
 
 function ConfiguracionAdminScreen({ onBackToLanding }) {
