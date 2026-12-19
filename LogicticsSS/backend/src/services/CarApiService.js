@@ -209,9 +209,10 @@ Respond strictly with a JSON object in this exact format, with no markdown fence
 {"length_m": 5.42, "height_m": 1.91, "width_m": 1.95, "trim": "Versión / Carrocería"}
 
 Rules:
+- IMPORTANT: If this make, model, and year has multiple variants, trims, cab styles, or bed/wheelbase lengths (for example: Crew Cab Long Box vs Short Box, Extended/Max/LWB vs Standard), you MUST ALWAYS return the LARGEST (maximum overall length_m and maximum overall height_m) among all factory variants of that model/year.
 - length_m must be a realistic number in meters (usually between 3.5 and 6.8).
 - height_m must be a realistic number in meters (usually between 1.3 and 2.3).
-- trim must be a concise string indicating the version or cab/body style.
+- trim must be a concise string indicating the largest version or cab/body style.
 - Only valid JSON.`;
 
             const result = await model.generateContent(prompt);
@@ -264,7 +265,7 @@ Rules:
             // 0. Búsqueda local para evitar llamadas a la API
             const localClient = await db.connect();
             try {
-                // 0.1 Coincidencia exacta de año en DB local
+                // 0.1 Coincidencia exacta de año en DB local (si hay varias versiones/trims, tomar siempre la medida más grande)
                 const localCheck = await localClient.query(`
                     SELECT t.length_m, t.width_m, t.height_m, t.name as trim_name
                     FROM "SSL_CAT_VEHICLE_MAKES" mk
@@ -274,6 +275,7 @@ Rules:
                       AND LOWER(md.name) = LOWER($2) 
                       AND md.year = $3
                       AND t.length_m IS NOT NULL
+                    ORDER BY t.length_m DESC, COALESCE(t.height_m, 0) DESC
                     LIMIT 1
                 `, [cleanMake, cleanModel, numYear]);
                 
@@ -289,7 +291,7 @@ Rules:
                     };
                 }
 
-                // 0.2 Coincidencia en DB local por modelo y año muy cercano (+/- 1 año)
+                // 0.2 Coincidencia en DB local por modelo y año muy cercano (+/- 1 año), tomando la medida más grande
                 const localCheckApprox = await localClient.query(`
                     SELECT t.length_m, t.width_m, t.height_m, t.name as trim_name, md.year as matched_year
                     FROM "SSL_CAT_VEHICLE_MAKES" mk
@@ -299,7 +301,7 @@ Rules:
                       AND LOWER(md.name) = LOWER($2) 
                       AND t.length_m IS NOT NULL
                       AND ABS(md.year - $3) <= 1
-                    ORDER BY ABS(md.year - $3) ASC
+                    ORDER BY ABS(md.year - $3) ASC, t.length_m DESC, COALESCE(t.height_m, 0) DESC
                     LIMIT 1
                 `, [cleanMake, cleanModel, numYear]);
 
@@ -337,7 +339,14 @@ Rules:
             if (bodiesData && bodiesData.data && bodiesData.data.length > 0) {
                 const candidates = bodiesData.data.filter(b => b.length && parseFloat(b.length) > 0);
                 if (candidates.length > 0) {
-                    candidates.sort((a, b) => Math.abs(a.year - numYear) - Math.abs(b.year - numYear));
+                    // Priorizar año más cercano y, entre las variantes de ese año, tomar SIEMPRE la medida más grande (largo y alto)
+                    candidates.sort((a, b) => {
+                        const yearDiff = Math.abs(a.year - numYear) - Math.abs(b.year - numYear);
+                        if (yearDiff !== 0) return yearDiff;
+                        const lenDiff = (parseFloat(b.length) || 0) - (parseFloat(a.length) || 0);
+                        if (Math.abs(lenDiff) > 0.01) return lenDiff;
+                        return (parseFloat(b.height) || 0) - (parseFloat(a.height) || 0);
+                    });
                     selectedBody = candidates[0];
                     // Si el año disponible en CarAPI está cerca del solicitado (hasta 2 años de diferencia)
                     if (Math.abs(selectedBody.year - numYear) <= 2) {
