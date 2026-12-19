@@ -15,7 +15,8 @@ import {
   Lock,
   CheckCircle2,
   Map as MapIcon,
-  Bot
+  Bot,
+  Box
 } from 'lucide-react';
 import LandingConfigEditor from './LandingConfigEditor';
 
@@ -373,7 +374,7 @@ export default function LandingPage({
                   onMouseEnter={(e) => { e.currentTarget.style.background = PALETTE.ctaGreenHover; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = PALETTE.ctaGreen; }}
                 >
-                  {config.buttons?.vehiculoLabel}
+                  <Car size={15} /> {config.buttons?.vehiculoLabel}
                 </button>
                 <button
                   type="button"
@@ -382,7 +383,7 @@ export default function LandingPage({
                   onMouseEnter={(e) => { e.currentTarget.style.background = PALETTE.ctaGreenSoft; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = PALETTE.surface; }}
                 >
-                  {config.buttons?.contenedorLabel}
+                  <Package size={15} /> {config.buttons?.contenedorLabel}
                 </button>
                 <button
                   type="button"
@@ -397,7 +398,7 @@ export default function LandingPage({
                   }}
                   title="Simula el llenado de contenedores de 10', 20' y 40'"
                 >
-                  📦 Simulador 3D
+                  <Box size={15} /> Simulador 3D
                 </button>
               </>
             )}
@@ -496,10 +497,10 @@ export default function LandingPage({
               </a>
             ))}
             <button type="button" onClick={goVehiculos} style={{ ...primaryBtnStyle, width: '100%' }}>
-              {config.buttons?.vehiculoLabel}
+              <Car size={16} /> {config.buttons?.vehiculoLabel}
             </button>
             <button type="button" onClick={goContenedores} style={{ ...secondaryBtnStyle, width: '100%' }}>
-              {config.buttons?.contenedorLabel}
+              <Package size={16} /> {config.buttons?.contenedorLabel}
             </button>
             <button
               type="button"
@@ -512,7 +513,7 @@ export default function LandingPage({
                 background: PALETTE.primary
               }}
             >
-              📦 Calcula qué tamaño de contenedor necesitas
+              <Box size={16} /> Calcula tu Contenedor
             </button>
             <button
               type="button"
@@ -605,7 +606,8 @@ export default function LandingPage({
                   onMouseEnter={(e) => { e.currentTarget.style.background = PALETTE.ctaGreenHover; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = PALETTE.ctaGreen; }}
                 >
-                  {config.buttons?.vehiculoLabel}
+                  <Car size={18} />
+                  <span>{config.buttons?.vehiculoLabel}</span>
                 </button>
                 <button
                   type="button"
@@ -614,7 +616,8 @@ export default function LandingPage({
                   onMouseEnter={(e) => { e.currentTarget.style.background = PALETTE.ctaGreenSoft; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = PALETTE.surface; }}
                 >
-                  {config.buttons?.contenedorLabel}
+                  <Package size={18} />
+                  <span>{config.buttons?.contenedorLabel}</span>
                 </button>
                 <button
                   type="button"
@@ -647,7 +650,8 @@ export default function LandingPage({
                   onMouseEnter={(e) => { e.currentTarget.style.background = '#1d4ed8'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = PALETTE.primary; }}
                 >
-                  <span>📦 Calcula qué tamaño de contenedor necesitas</span>
+                  <Box size={18} />
+                  <span>Calcula tu Contenedor</span>
                 </button>
               </div>
             </div>
