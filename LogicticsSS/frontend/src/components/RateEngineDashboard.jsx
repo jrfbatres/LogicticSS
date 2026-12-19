@@ -3469,41 +3469,69 @@ const RateEngineDashboard = ({ onLocationFound, onClosestPortsFound, onViewRoute
           }
           const yardas = json.success && Array.isArray(json.data) ? json.data : [];
 
-          const yardasWithRoutes = await Promise.all(yardas.map(async (y) => {
-            let distance_miles = y.distance_miles;
-            let duration_minutes = null;
-            let duration_formatted = null;
-            let geometry = null;
-            try {
-              const routeRes = await fetch(`${API_BASE_URL}/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${y.latitude}&destinationLng=${y.longitude}`);
-              if (routeRes.ok) {
-                const routeData = await routeRes.json();
-                if (routeData.success) {
-                  distance_miles = routeData.distance_miles;
-                  duration_minutes = routeData.duration_minutes;
-                  duration_formatted = routeData.duration_formatted;
-                  geometry = routeData.geometry;
-                }
-              }
-            } catch (routeErr) {
-              console.error(`Error fetching driving route for yard ${y.nombre}:`, routeErr);
-            }
+          // 1) Pre-filtrar PRIMERO con la distancia instantánea (evita consultar OSRM para las 7 yardas y acelera >5x)
+          const viablesIniciales = filtrarYardasViables(yardas);
+          const formatEstDuration = (miles) => {
+            if (!miles || miles <= 0) return '—';
+            const totalMin = Math.max(10, Math.round((miles / 55) * 60));
+            const h = Math.floor(totalMin / 60);
+            const m = totalMin % 60;
+            return h > 0 ? `${h} h ${m} min` : `${m} min`;
+          };
+
+          // 2) Mostrar resultados INMEDIATAMENTE al usuario sin bloquear esperando OSRM
+          const instantYardas = viablesIniciales.map((y, idx) => {
+            const estMiles = y.distance_miles ? Number((Number(y.distance_miles) * 1.18).toFixed(1)) : y.distance_miles;
             return {
               ...y,
               isYard: true,
               unlocode: `YRD_${y.id}`,
               name: `${y.nombre}${y.codigo_estado ? `, ${y.codigo_estado}` : ''}`,
-              distance_miles,
-              duration_minutes,
-              duration_formatted,
-              geometry
+              distance_miles: estMiles,
+              duration_minutes: estMiles ? Math.round((estMiles / 55) * 60) : null,
+              duration_formatted: formatEstDuration(estMiles),
+              geometry: null,
+              selected: idx === 0
             };
-          }));
+          });
+          setClosestPorts(instantYardas);
+          if (onClosestPortsFound) onClosestPortsFound(instantYardas);
+          setLoadingPorts(false);
 
-          const filtradas = filtrarYardasViables(yardasWithRoutes);
-          const finalYardas = filtradas.map((y, idx) => ({ ...y, selected: idx === 0 }));
-          setClosestPorts(finalYardas);
-          if (onClosestPortsFound) onClosestPortsFound(finalYardas);
+          // 3) Enriquecer en segundo plano con ruta vial exacta (timeout corto de 3.5s) SOLO para las 1-2 yardas viables
+          Promise.all(instantYardas.map(async (y) => {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+            try {
+              const routeRes = await fetch(
+                `${API_BASE_URL}/api/v1/routes/driving?originLat=${lat}&originLng=${lon}&destinationLat=${y.latitude}&destinationLng=${y.longitude}`,
+                ctrl ? { signal: ctrl.signal } : undefined
+              );
+              if (routeRes.ok) {
+                const routeData = await routeRes.json();
+                if (routeData.success) {
+                  return {
+                    ...y,
+                    distance_miles: routeData.distance_miles,
+                    duration_minutes: routeData.duration_minutes,
+                    duration_formatted: routeData.duration_formatted,
+                    geometry: routeData.geometry
+                  };
+                }
+              }
+            } catch {
+              // Mantener estimado instantáneo si OSRM tarda más de 3.5s
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+            return y;
+          })).then((enriched) => {
+            const reordered = [...enriched]
+              .sort((a, b) => (a.distance_miles ?? 99999) - (b.distance_miles ?? 99999))
+              .map((y, idx) => ({ ...y, selected: idx === 0 }));
+            setClosestPorts(reordered);
+            if (onClosestPortsFound) onClosestPortsFound(reordered);
+          }).catch(() => {});
         }
       } catch (e) {
         console.error('Error fetching enabled yards:', e);
