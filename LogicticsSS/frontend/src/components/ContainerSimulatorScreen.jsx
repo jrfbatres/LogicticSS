@@ -1935,17 +1935,18 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
         </div>
       </header>
 
-      {/* CUERPO PRINCIPAL: CANVAS A LA IZQUIERDA + TOOLBAR DE ICONOS A LA DERECHA (ARRIBA/ABAJO EN CELULAR) */}
+      {/* CUERPO PRINCIPAL: CANVAS A LA IZQUIERDA + PANEL LATERAL DERECHO DE ICONOS (INCLUSO EN TELÉFONO) */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 228px',
-        gap: isMobile ? '0.65rem' : '0.9rem',
-        padding: isMobile ? '0.55rem' : '0.85rem 1.1rem',
+        gridTemplateColumns: isMobile ? 'minmax(0, 1fr) 72px' : 'minmax(0, 1fr) 228px',
+        gap: isMobile ? '0.45rem' : '0.9rem',
+        padding: isMobile ? '0.45rem' : '0.85rem 1.1rem',
         flex: 1,
         maxWidth: '1440px',
         width: '100%',
         margin: '0 auto',
-        boxSizing: 'border-box'
+        boxSizing: 'border-box',
+        alignItems: 'start'
       }}>
         {/* PANEL IZQUIERDO (PRINCIPAL): CONTENEDOR INTERACTIVO + CONTROLES + MÉTRICAS */}
         <main style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', minWidth: 0 }}>
@@ -2278,98 +2279,106 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
           </div>
         </main>
 
-        {/* TOOLBAR DE OBJETOS (ICONOS CON TOOLTIP — DERECHA EN PC / BARRA COMPACTA ABAJO EN CELULAR) */}
+        {/* PANEL LATERAL DERECHO DE OBJETOS (ICONOS CON TOOLTIP — TAMBIÉN LATERAL DERECHO EN TELÉFONO) */}
         <aside style={{
           background: isLightMode ? '#ffffff' : '#111827',
           border: `1px solid ${isLightMode ? '#e2e8f0' : '#1f2937'}`,
-          borderRadius: '14px',
-          padding: '0.7rem',
+          borderRadius: isMobile ? '12px' : '14px',
+          padding: isMobile ? '0.4rem 0.32rem' : '0.7rem',
           display: 'flex',
           flexDirection: 'column',
-          gap: '0.55rem',
-          maxHeight: isMobile ? 'none' : 'calc(100vh - 92px)',
+          gap: isMobile ? '0.4rem' : '0.55rem',
+          position: 'sticky',
+          top: isMobile ? '66px' : '74px',
+          maxHeight: isMobile ? 'calc(100vh - 82px)' : 'calc(100vh - 92px)',
           overflow: 'hidden'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0, fontSize: '0.84rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <Box size={15} color="#2563eb" /> Objetos
-            </h2>
-            <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
-              Toca para +
-            </span>
-          </div>
+          {!isMobile && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <h2 style={{ margin: 0, fontSize: '0.84rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Box size={15} color="#2563eb" /> Objetos
+              </h2>
+              <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>
+                Toca para +
+              </span>
+            </div>
+          )}
 
-          {/* Categorías en iconos con tooltip */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem', justifyContent: isMobile ? 'flex-start' : 'space-between' }}>
-            {CATALOG_CATEGORIES.map((cat) => {
-              const active = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  title={cat.label}
-                  aria-label={cat.label}
-                  onClick={() => setActiveCategory(cat.id)}
-                  style={{
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '8px',
-                    border: active ? '1.5px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
-                    background: active ? '#2563eb' : (isLightMode ? '#f8fafc' : '#1e293b'),
-                    color: active ? '#ffffff' : (isLightMode ? '#334155' : '#e2e8f0'),
-                    fontSize: '0.86rem',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    padding: 0
-                  }}
-                >
-                  {cat.icon}
-                </button>
-              );
-            })}
-          </div>
+          {/* Categorías en iconos con tooltip (solo desktop para mantener ultra-delgado el dock móvil) */}
+          {!isMobile && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.28rem', justifyContent: 'space-between' }}>
+              {CATALOG_CATEGORIES.map((cat) => {
+                const active = activeCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    title={cat.label}
+                    aria-label={cat.label}
+                    onClick={() => setActiveCategory(cat.id)}
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '8px',
+                      border: active ? '1.5px solid #2563eb' : `1px solid ${isLightMode ? '#cbd5e1' : '#334155'}`,
+                      background: active ? '#2563eb' : (isLightMode ? '#f8fafc' : '#1e293b'),
+                      color: active ? '#ffffff' : (isLightMode ? '#334155' : '#e2e8f0'),
+                      fontSize: '0.86rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      padding: 0
+                    }}
+                  >
+                    {cat.icon}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          {/* Tooltip visible en vivo (ideal tanto en PC como en celular) */}
-          <div style={{
-            minHeight: '34px',
-            padding: '0.32rem 0.48rem',
-            borderRadius: '8px',
-            background: isLightMode ? '#eff6ff' : '#1e293b',
-            border: `1px solid ${isLightMode ? '#bfdbfe' : '#334155'}`,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            lineHeight: 1.2
-          }}>
-            {hoveredCatalogItem ? (
-              <>
-                <div style={{ fontSize: '0.73rem', fontWeight: 800, color: isLightMode ? '#1e3a8a' : '#93c5fd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {hoveredCatalogItem.label}
+          {/* Tooltip visible en vivo (desktop) */}
+          {!isMobile && (
+            <div style={{
+              minHeight: '34px',
+              padding: '0.32rem 0.48rem',
+              borderRadius: '8px',
+              background: isLightMode ? '#eff6ff' : '#1e293b',
+              border: `1px solid ${isLightMode ? '#bfdbfe' : '#334155'}`,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              lineHeight: 1.2
+            }}>
+              {hoveredCatalogItem ? (
+                <>
+                  <div style={{ fontSize: '0.73rem', fontWeight: 800, color: isLightMode ? '#1e3a8a' : '#93c5fd', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {hoveredCatalogItem.label}
+                  </div>
+                  <div style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 600 }}>
+                    {hoveredCatalogItem.itemIds.length} tamaño(s) / modelos · Toca para elegir
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600, textAlign: 'center' }}>
+                  Toca un icono para elegir tamaño
                 </div>
-                <div style={{ fontSize: '0.65rem', color: '#64748b', fontWeight: 600 }}>
-                  {hoveredCatalogItem.itemIds.length} tamaño(s) / modelos · Toca para elegir
-                </div>
-              </>
-            ) : (
-              <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600, textAlign: 'center' }}>
-                Toca un icono para elegir tamaño
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
-          {/* Grid compacto de iconos agrupados estilo iPhone/iOS (al tocar abre popup de tamaños) */}
+          {/* Grid compacto de iconos agrupados estilo iPhone/iOS (1 columna lateral en teléfono, 3 columnas en PC) */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: isMobile ? 'repeat(auto-fill, minmax(56px, 1fr))' : 'repeat(3, 1fr)',
-            gap: '0.6rem',
+            gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)',
+            gap: isMobile ? '0.45rem' : '0.6rem',
             alignContent: 'start',
             overflowY: 'auto',
-            padding: '6px 6px 6px 2px',
+            padding: isMobile ? '5px 5px 5px 1px' : '6px 6px 6px 2px',
             flex: 1
           }}>
-            {filteredGroups.map((g) => {
+            {(isMobile ? TOOLBAR_GROUPS : filteredGroups).map((g) => {
               const tip = `${g.label} (${g.itemIds.length} opciones)`;
               const isHov = hoveredCatalogItem?.id === g.id;
               return (
@@ -2386,8 +2395,8 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                   }}
                   style={{
                     position: 'relative',
-                    height: '58px',
-                    borderRadius: '15px',
+                    height: isMobile ? '50px' : '58px',
+                    borderRadius: isMobile ? '13px' : '15px',
                     border: isHov ? '2px solid #2563eb' : '1px solid rgba(15, 23, 42, 0.08)',
                     background: g.grad || g.color,
                     display: 'flex',
@@ -2402,19 +2411,19 @@ export default function ContainerSimulatorScreen({ onBackToLanding, onNavigateTo
                     transition: 'transform 0.12s ease, box-shadow 0.12s ease'
                   }}
                 >
-                  {renderGroupSvgIcon(g.id, 28)}
+                  {renderGroupSvgIcon(g.id, isMobile ? 24 : 28)}
                   <span style={{
                     position: 'absolute',
                     right: '-4px',
                     top: '-4px',
-                    minWidth: '18px',
-                    height: '18px',
-                    padding: '0 4px',
+                    minWidth: isMobile ? '16px' : '18px',
+                    height: isMobile ? '16px' : '18px',
+                    padding: '0 3px',
                     borderRadius: '999px',
                     background: '#0f172a',
                     color: '#ffffff',
                     border: '1.5px solid #ffffff',
-                    fontSize: '10px',
+                    fontSize: isMobile ? '9px' : '10px',
                     fontWeight: 900,
                     display: 'inline-flex',
                     alignItems: 'center',
